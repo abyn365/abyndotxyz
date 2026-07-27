@@ -11,7 +11,7 @@ export default async function handler(req: NextRequest) {
   const slug = pathname.split("/").pop() || "";
 
   let title = "abyn";
-  let sub = "student developer · indonesia";
+  let sub = "// building in silence";
   let coverImage = "";
 
   if (slug && slug !== "og" && slug !== "index") {
@@ -24,7 +24,7 @@ export default async function handler(req: NextRequest) {
         const data = await apiRes.json();
         if (data.success && data.post) {
           title = data.post.title;
-          sub = data.post.description || "";
+          sub = data.post.description ? `// ${data.post.description}` : sub;
           coverImage = data.post.coverImage || "";
         }
       }
@@ -47,148 +47,166 @@ export default async function handler(req: NextRequest) {
         style={{
           width: "100%",
           height: "100%",
-          background: "#0a0a0f",
+          background: "#000000",
           display: "flex",
-          flexDirection: "row",
-          alignItems: "stretch",
-          padding: "72px 80px",
-          fontFamily: "sans-serif",
+          flexDirection: "column",
+          justifyContent: "space-between",
+          padding: "64px 72px",
+          fontFamily: "monospace, ui-monospace, sans-serif",
           position: "relative",
           overflow: "hidden",
+          border: "1px solid rgba(255, 255, 255, 0.08)",
         }}
       >
-        {/* Subtle dot grid overlay */}
+        {/* Stealth pitch-black grid background */}
         <div
           style={{
             position: "absolute",
             inset: 0,
             backgroundImage:
-              "radial-gradient(circle, rgba(255,255,255,0.04) 1px, transparent 1px)",
-            backgroundSize: "28px 28px",
-            zIndex: 1,
+              "linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px)",
+            backgroundSize: "44px 44px",
           }}
         />
 
-        {/* Accent glow top-right */}
+        {/* Top Header Row */}
         <div
           style={{
-            position: "absolute",
-            top: -120,
-            right: -80,
-            width: 480,
-            height: 480,
-            borderRadius: "50%",
-            background:
-              "radial-gradient(circle, rgba(56,189,248,0.12), transparent 70%)",
-            zIndex: 1,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            position: "relative",
+            zIndex: 2,
           }}
-        />
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              fontSize: 16,
+              color: "#a1a1aa",
+              letterSpacing: "0.1em",
+            }}
+          >
+            <span style={{ color: "#a855f7", fontWeight: 700 }}>&gt;</span>
+            <span>abyn.xyz / {slug || "blog"}</span>
+          </div>
 
-        {/* Dynamic Split Screen Layout */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              fontSize: 13,
+              color: "#71717a",
+              padding: "6px 14px",
+              borderRadius: "9999px",
+              border: "1px solid rgba(255, 255, 255, 0.08)",
+              background: "rgba(10, 10, 12, 0.8)",
+            }}
+          >
+            <div
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: "50%",
+                background: "#22c55e",
+                boxShadow: "0 0 8px #22c55e",
+              }}
+            />
+            <span>[0x1] · ARTICLE</span>
+          </div>
+        </div>
+
+        {/* Center Content Row */}
         <div
           style={{
             display: "flex",
             flexDirection: "row",
-            width: "100%",
-            height: "100%",
+            alignItems: "center",
             justifyContent: "space-between",
-            alignItems: "stretch",
+            gap: 40,
+            position: "relative",
             zIndex: 2,
-            gap: 48,
           }}
         >
-          {/* Left Column: Metadata Details */}
+          {/* Main Title & Subtitle */}
           <div
             style={{
               display: "flex",
               flexDirection: "column",
-              justifyContent: "space-between",
-              flex: resolvedCoverUrl ? 6 : 10,
-              height: "100%",
+              gap: 16,
+              flex: resolvedCoverUrl ? 7 : 10,
             }}
           >
-            {/* Top brand */}
             <div
               style={{
-                fontSize: 14,
-                color: "#888899",
-                letterSpacing: "0.18em",
-                textTransform: "uppercase",
+                fontSize: title.length > 30 ? 64 : 76,
+                fontWeight: 900,
+                color: "#f5f5f5",
+                lineHeight: 1.1,
+                letterSpacing: "-0.04em",
+                fontFamily: "sans-serif",
               }}
             >
-              abyn.xyz · blog
+              {title}
             </div>
-
-            {/* Middle Title & Description */}
             <div
               style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 16,
+                fontSize: 22,
+                color: "#71717a",
+                lineHeight: 1.4,
               }}
             >
-              <div
-                style={{
-                  fontSize: title.length > 30 ? 64 : 76,
-                  fontWeight: 800,
-                  color: "#ededf0",
-                  lineHeight: 1.15,
-                  letterSpacing: "-0.03em",
-                }}
-              >
-                {title}
-              </div>
-              <div
-                style={{
-                  fontSize: 24,
-                  color: "#a1a1aa",
-                  lineHeight: 1.4,
-                  marginTop: 8,
-                }}
-              >
-                {sub}
-              </div>
-            </div>
-
-            {/* Bottom brand signature */}
-            <div
-              style={{
-                fontSize: 14,
-                color: "#38bdf8",
-                letterSpacing: "0.1em",
-                textTransform: "uppercase",
-              }}
-            >
-              abyn.xyz
+              {sub}
             </div>
           </div>
 
-          {/* Right Column: Cover Image (Only rendered if present) */}
+          {/* Optional Cover Thumbnail */}
           {resolvedCoverUrl && (
             <div
               style={{
                 display: "flex",
-                flexDirection: "column",
-                justifyContent: "center",
-                alignItems: "center",
                 flex: 4,
-                height: "100%",
+                height: 260,
+                borderRadius: "16px",
+                overflow: "hidden",
+                border: "1px solid rgba(255, 255, 255, 0.1)",
+                boxShadow: "0 20px 40px rgba(0, 0, 0, 0.6)",
               }}
             >
               <img
                 src={resolvedCoverUrl}
-                alt="Blog post cover"
+                alt="Post cover"
                 style={{
                   width: "100%",
                   height: "100%",
                   objectFit: "cover",
-                  borderRadius: "20px",
-                  border: "1px solid rgba(255, 255, 255, 0.1)",
-                  boxShadow: "0 20px 40px rgba(0, 0, 0, 0.5)",
                 }}
               />
             </div>
           )}
+        </div>
+
+        {/* Bottom Footer Row */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            position: "relative",
+            zIndex: 2,
+            borderTop: "1px border-dashed rgba(255, 255, 255, 0.08)",
+            paddingTop: 16,
+          }}
+        >
+          <div style={{ fontSize: 14, color: "#a1a1aa" }}>
+            &gt; abyn.xyz
+          </div>
+          <div style={{ fontSize: 13, color: "#71717a" }}>
+            0x1 · ABYN
+          </div>
         </div>
       </div>
     ),

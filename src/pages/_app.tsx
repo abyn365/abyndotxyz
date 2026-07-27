@@ -23,6 +23,7 @@ import FirstLoadOverlay from "../components/FirstLoadOverlay";
 import ClickSound from "../components/ClickSound";
 import CommandPalette from "../components/CommandPalette";
 import PerformanceNotice from "../components/PerformanceNotice";
+import { CustomCursor } from "../components/CustomCursor";
 
 import "../styles/globals.css";
 import "../components/ClickSpark/ClickSpark";
@@ -220,6 +221,7 @@ function MyApp({ Component, pageProps }: AppProps) {
       <WeatherOverlay />
       <ClickSound />
       <PerformanceNotice />
+      <CustomCursor />
     </MusicPlayerProvider>
     </ThemeProvider>
   );

@@ -33,8 +33,10 @@ export default function ProjectCard({
         href={href}
         target="_blank"
         rel="noopener noreferrer"
+        data-cursor="View"
+        data-cursor-magnetic
         className={[
-          "block p-5 rounded-2xl border transition-all duration-300 bg-[var(--card-bg)] backdrop-blur-md hover:bg-white/[0.02] dark:hover:bg-white/[0.01]",
+          "block p-5 rounded-2xl border transition-all duration-300 bg-[var(--card-bg)] backdrop-blur-md hover:bg-white/[0.02] dark:hover:bg-white/[0.01] card-hover-lift",
           isFeatured ? "sm:grid sm:grid-cols-[1.2fr_0.8fr] sm:gap-6 items-center" : "",
         ].join(" ")}
         style={{

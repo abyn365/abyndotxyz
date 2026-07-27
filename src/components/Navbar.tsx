@@ -54,6 +54,7 @@ export default function Navbar() {
         {/* Brand + status dot */}
         <Link
           href="/"
+          data-cursor="Home"
           className="group inline-flex items-center gap-2 transition-opacity hover:opacity-70"
           title={dotColor ? STATUS_LABEL[discordStatus] : undefined}
         >
@@ -76,6 +77,7 @@ export default function Navbar() {
               <Link
                 key={item.href}
                 href={item.href}
+                data-cursor="Go"
                 className="relative inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 transition-colors duration-150 sm:px-3"
                 style={{
                   color: active ? "var(--accent)" : "var(--text-secondary)",
@@ -100,6 +102,7 @@ export default function Navbar() {
           {/* Command Palette trigger badge */}
           <button
             onClick={() => window.dispatchEvent(new CustomEvent("toggle-command-palette"))}
+            data-cursor="Search"
             className="hidden md:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-black/10 text-[9px] font-mono font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] transition-all cursor-pointer mr-1.5"
             title="Open Command Palette"
           >
@@ -110,13 +113,14 @@ export default function Navbar() {
             href="/feed.xml"
             target="_blank"
             rel="noopener noreferrer"
+            data-cursor="RSS"
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] transition-colors"
             title="RSS Feed"
           >
             <Rss className="h-4 w-4" />
           </a>
 
-          <div className="ml-1.5">
+          <div className="ml-1.5" data-cursor="Theme">
             <ThemeToggle inline />
           </div>
         </div>

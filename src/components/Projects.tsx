@@ -102,6 +102,7 @@ function timeAgo(dateStr: string) {
 function GitHubGraph() {
   const [weeks, setWeeks] = useState<ContributionDay[][]>([]);
   const [snake, setSnake] = useState<{ x: number; y: number }[]>([]);
+  const [foods, setFoods] = useState<{ x: number; y: number }[]>([]);
   const [eatenPositions, setEatenPositions] = useState<Set<string>>(new Set());
   const [flashStatus, setFlashStatus] = useState<"red" | "green" | null>(null);
   const [loading, setLoading] = useState(true);
@@ -120,6 +121,7 @@ function GitHubGraph() {
   const snakeIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const snakeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const rawFetchedGridRef = useRef<ContributionDay[][]>([]);
+  const foodsRef = useRef<{ x: number; y: number }[]>([]);
   
   const currentDirRef = useRef<{ x: number; y: number }>({ x: 1, y: 0 });
   const nextDirRef = useRef<{ x: number; y: number }>({ x: 1, y: 0 });
@@ -288,6 +290,32 @@ function GitHubGraph() {
     return proceduralGrid;
   };
 
+  // --- Helper: Spawn Random Food Items (Multi-Food Mode) ---
+  const spawnRandomFoods = (
+    activeGrid: ContributionDay[][],
+    snakeBody: { x: number; y: number }[],
+    countToSpawn: number,
+    existingFoods: { x: number; y: number }[] = []
+  ): { x: number; y: number }[] => {
+    const result = [...existingFoods];
+    let attempts = 0;
+
+    while (result.length < countToSpawn && attempts < 200) {
+      attempts++;
+      const rx = Math.floor(Math.random() * COLS);
+      const ry = Math.floor(Math.random() * ROWS);
+
+      const isSnake = snakeBody.some((b) => b.x === rx && b.y === ry);
+      const isObstacle = activeGrid[rx]?.[ry]?.isObstacle;
+      const isAlreadyFood = result.some((f) => f.x === rx && f.y === ry);
+
+      if (!isSnake && !isObstacle && !isAlreadyFood) {
+        result.push({ x: rx, y: ry });
+      }
+    }
+    return result;
+  };
+
   // --- Main Snake Game Loop Engine ---
   const startSnakeGame = (
     activeGrid: ContributionDay[][],
@@ -307,35 +335,27 @@ function GitHubGraph() {
 
     let path = [{ ...pos }];
     let tailLengthMax = 3;
-    
-    const localEaten = new Set<string>();
-    const key = (x: number, y: number) => `${x},${y}`;
 
-    let totalTargetFoodCells = 0;
-    for (let x = 0; x < COLS; x++) {
-      for (let y = 0; y < ROWS; y++) {
-        if (activeGrid[x]?.[y] && activeGrid[x][y].count > 0) totalTargetFoodCells++;
-      }
-    }
+    // Initialize 4 multi-food items on screen
+    const initialFoods = spawnRandomFoods(activeGrid, path, 4, []);
+    foodsRef.current = initialFoods;
+    setFoods([...initialFoods]);
 
     const tick = () => {
       if (manualControlActive) {
         dir = nextDirRef.current;
         currentDirRef.current = dir;
       } else {
-        // AI Pathfinder Algorithm Routine
+        // AI Pathfinder Algorithm Routine — targets closest active food
         let target: { x: number; y: number } | null = null;
         let minDist = Infinity;
 
-        for (let x = 0; x < COLS; x++) {
-          for (let y = 0; y < ROWS; y++) {
-            if (activeGrid[x]?.[y] && activeGrid[x][y].count > 0 && !localEaten.has(key(x, y))) {
-              const dist = Math.abs(x - pos.x) + Math.abs(y - pos.y);
-              if (dist < minDist) {
-                minDist = dist;
-                target = { x, y };
-              }
-            }
+        const currentActiveFoods = foodsRef.current;
+        for (const food of currentActiveFoods) {
+          const dist = Math.abs(food.x - pos.x) + Math.abs(food.y - pos.y);
+          if (dist < minDist) {
+            minDist = dist;
+            target = food;
           }
         }
 
@@ -381,26 +401,28 @@ function GitHubGraph() {
       const activeBody = path.slice(-tailLengthMax);
       const cellNode = activeGrid[pos.x]?.[pos.y];
 
-      // Collision checks
+      // Collision checks with snake body or obstacles
       if (activeBody.some((b) => b.x === pos.x && b.y === pos.y) || cellNode?.isObstacle) {
         triggerResetSequence(activeGrid, currentLevel, startingScore, manualControlActive, "red");
         return;
       }
 
-      // Digestion process
-      if (cellNode && cellNode.count > 0 && !localEaten.has(key(pos.x, pos.y))) {
-        localEaten.add(key(pos.x, pos.y));
-        tailLengthMax = 3 + localEaten.size;
-        setEatenPositions(new Set(localEaten));
+      // Food Consumption & Respawning Process
+      const foodIndex = foodsRef.current.findIndex((f) => f.x === pos.x && f.y === pos.y);
+      if (foodIndex !== -1) {
+        // Remove eaten food
+        const remainingFoods = foodsRef.current.filter((_, idx) => idx !== foodIndex);
+        tailLengthMax += 1;
         setScore((prev) => prev + 1);
+
+        // Immediately spawn a new random food item
+        const updatedFoods = spawnRandomFoods(activeGrid, [...activeBody, pos], 4, remainingFoods);
+        foodsRef.current = updatedFoods;
+        setFoods([...updatedFoods]);
       }
 
       path = [...path, { ...pos }].slice(-tailLengthMax);
       setSnake([...path]);
-
-      if (localEaten.size >= totalTargetFoodCells && totalTargetFoodCells > 0) {
-        triggerResetSequence(activeGrid, currentLevel, startingScore + localEaten.size, manualControlActive, "green");
-      }
     };
 
     const triggerResetSequence = (
@@ -416,7 +438,7 @@ function GitHubGraph() {
       snakeTimeoutRef.current = setTimeout(() => {
         setFlashStatus(null);
         setSnake([]);
-        setEatenPositions(new Set());
+        setFoods([]);
 
         if (status === "red") {
           const resetGrid = rawFetchedGridRef.current;
@@ -444,7 +466,7 @@ function GitHubGraph() {
   const toggleManualActivationMode = () => {
     stopSnake();
     setSnake([]);
-    setEatenPositions(new Set());
+    setFoods([]);
     setFlashStatus(null);
 
     const baseMapGrid = rawFetchedGridRef.current;
@@ -505,29 +527,30 @@ function GitHubGraph() {
         <button
           type="button"
           onClick={toggleManualActivationMode}
-          className="text-[10px] uppercase tracking-wider font-sans font-bold opacity-45 hover:opacity-100 transition-opacity flex items-center gap-1 cursor-pointer select-none text-[var(--text-primary)]"
+          className="text-[10px] uppercase tracking-wider font-sans font-bold opacity-75 hover:opacity-100 transition-opacity flex items-center gap-1 cursor-pointer select-none text-[var(--text-primary)] px-2 py-1 rounded border border-[var(--card-border)] bg-[var(--bg-secondary)]"
         >
-          <span>{isManual ? "[ Exit ]" : "[ Play ]"}</span>
+          <span>{isManual ? "[ Exit Game ]" : "[ Play Snake ]"}</span>
         </button>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Matrix Horizontal Scrolling Wrapper Box */}
-        <div className="overflow-x-auto pb-2 lg:col-span-2 select-none w-full scrollbar-thin">
-          {/* FIXED: Start from left on small screens to allow overflow scroll without clipping */}
-          <div className="flex justify-start md:justify-center lg:justify-start p-3 w-full">
+        <div className="overflow-x-auto pb-2 lg:col-span-2 select-none w-full scrollbar-thin flex justify-center sm:justify-start items-center">
+          {/* Centered responsive container for mobile viewports */}
+          <div className="flex justify-center sm:justify-start p-2 sm:p-3 w-full overflow-x-auto">
             <div 
-              className={`inline-flex gap-[1.5px] sm:gap-[2.5px] min-w-max rounded-xl p-1.5 sm:p-2 transition-all duration-300 ${
+              className={`inline-flex gap-[1.5px] xs:gap-[2px] sm:gap-[2.5px] max-w-full rounded-xl p-1.5 sm:p-2 transition-all duration-300 ${
                 flashStatus === "red" ? "bg-red-500/10 dark:bg-red-500/20 ring-4 ring-red-500/50 animate-pulse" :
                 flashStatus === "green" ? "bg-emerald-500/10 dark:bg-emerald-500/20 ring-4 ring-emerald-500/50 animate-pulse" : ""
               }`}
             >
               {weeks.map((week, col) => (
-                <div key={col} className="flex flex-col gap-[1.5px] sm:gap-[2.5px]">
+                <div key={col} className="flex flex-col gap-[1.5px] xs:gap-[2px] sm:gap-[2.5px]">
                   {week.map((day, row) => {
                     const snakeIdx = snake.findIndex((s) => s.x === col && s.y === row);
                     const isSnake = snakeIdx !== -1;
                     const isHead = snakeIdx === snake.length - 1;
+                    const isFood = foods.some((f) => f.x === col && f.y === row);
                     const isEaten = eatenPositions.has(`${col},${row}`);
 
                     return (
@@ -548,11 +571,13 @@ function GitHubGraph() {
                             prev ? { ...prev, x: e.clientX, y: e.clientY } : null
                           )
                         }
-                        className={`w-[6px] h-[6px] xs:w-[8px] xs:h-[8px] sm:w-[11px] sm:h-[11px] rounded-[1px] sm:rounded-[1.5px] transition-all duration-150 ${
+                        className={`w-[6.5px] h-[6.5px] min-[380px]:w-[8.5px] min-[380px]:h-[8.5px] sm:w-[11px] sm:h-[11px] rounded-[1px] sm:rounded-[1.5px] transition-all duration-150 ${
                           isSnake
                             ? isHead
-                              ? "bg-zinc-950 dark:bg-zinc-50 scale-125 shadow-md z-10 animate-bounce"
-                              : "bg-violet-500/80 dark:bg-violet-400/80"
+                              ? "bg-zinc-950 dark:bg-zinc-50 scale-125 shadow-md z-20 animate-bounce"
+                              : "bg-violet-500/90 dark:bg-violet-400/90"
+                            : isFood
+                            ? "bg-amber-400 dark:bg-amber-300 shadow-[0_0_8px_rgba(251,191,36,0.9)] z-10 animate-pulse scale-125 rounded-full"
                             : getColor(day, isEaten)
                         }`}
                       />
@@ -567,14 +592,15 @@ function GitHubGraph() {
         {/* RIGHT SIDE PANEL */}
         <div className="min-w-0">
           {isManual ? (
-            <div className="flex flex-col items-center justify-center p-4 border border-dashed border-[var(--card-border)] rounded-xl bg-zinc-100/40 dark:bg-zinc-900/30 min-h-[140px] relative select-none">
-              <span className="absolute top-2 left-3 font-mono text-[9px] uppercase opacity-35 tracking-wider">D-Pad</span>
-              <div className="grid grid-cols-3 gap-2.5 w-32 h-32 items-center justify-center text-center font-mono select-none">
+            <div className="flex flex-col items-center justify-center p-4 border border-dashed border-[var(--card-border)] rounded-xl bg-zinc-100/40 dark:bg-zinc-900/30 min-h-[160px] relative select-none">
+              <span className="absolute top-2 left-3 font-mono text-[9px] uppercase opacity-45 tracking-wider">Touch Controls</span>
+              <div className="grid grid-cols-3 gap-2 w-36 h-36 items-center justify-center text-center font-mono select-none">
                 <div />
                 <button 
                   type="button"
                   onClick={() => { if (currentDirRef.current.y === 0) nextDirRef.current = { x: 0, y: -1 }; }}
-                  className="w-9 h-9 flex items-center justify-center rounded border border-[var(--card-border)] bg-[#FFFFFDFA] dark:bg-zinc-800 active:bg-violet-500 active:text-white transition-colors cursor-pointer text-sm font-bold shadow-sm"
+                  className="w-11 h-11 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg border border-[var(--card-border)] bg-[#FFFFFDFA] dark:bg-zinc-800 active:bg-violet-500 active:text-white transition-colors cursor-pointer text-base font-bold shadow-sm"
+                  aria-label="Up"
                 >
                   ⬆
                 </button>
@@ -583,15 +609,17 @@ function GitHubGraph() {
                 <button 
                   type="button"
                   onClick={() => { if (currentDirRef.current.x === 0) nextDirRef.current = { x: -1, y: 0 }; }}
-                  className="w-9 h-9 flex items-center justify-center rounded border border-[var(--card-border)] bg-[#FFFFFDFA] dark:bg-zinc-800 active:bg-violet-500 active:text-white transition-colors cursor-pointer text-sm font-bold shadow-sm"
+                  className="w-11 h-11 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg border border-[var(--card-border)] bg-[#FFFFFDFA] dark:bg-zinc-800 active:bg-violet-500 active:text-white transition-colors cursor-pointer text-base font-bold shadow-sm"
+                  aria-label="Left"
                 >
                   ⬅
                 </button>
-                <div className="text-zinc-400 dark:text-zinc-600 text-[10px] font-sans font-bold uppercase tracking-widest">Pad</div>
+                <div className="text-zinc-400 dark:text-zinc-600 text-[10px] font-sans font-bold uppercase tracking-widest">PAD</div>
                 <button 
                   type="button"
                   onClick={() => { if (currentDirRef.current.x === 0) nextDirRef.current = { x: 1, y: 0 }; }}
-                  className="w-9 h-9 flex items-center justify-center rounded border border-[var(--card-border)] bg-[#FFFFFDFA] dark:bg-zinc-800 active:bg-violet-500 active:text-white transition-colors cursor-pointer text-sm font-bold shadow-sm"
+                  className="w-11 h-11 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg border border-[var(--card-border)] bg-[#FFFFFDFA] dark:bg-zinc-800 active:bg-violet-500 active:text-white transition-colors cursor-pointer text-base font-bold shadow-sm"
+                  aria-label="Right"
                 >
                   ➡
                 </button>
@@ -600,7 +628,8 @@ function GitHubGraph() {
                 <button 
                   type="button"
                   onClick={() => { if (currentDirRef.current.y === 0) nextDirRef.current = { x: 0, y: 1 }; }}
-                  className="w-9 h-9 flex items-center justify-center rounded border border-[var(--card-border)] bg-[#FFFFFDFA] dark:bg-zinc-800 active:bg-violet-500 active:text-white transition-colors cursor-pointer text-sm font-bold shadow-sm"
+                  className="w-11 h-11 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg border border-[var(--card-border)] bg-[#FFFFFDFA] dark:bg-zinc-800 active:bg-violet-500 active:text-white transition-colors cursor-pointer text-base font-bold shadow-sm"
+                  aria-label="Down"
                 >
                   ⬇
                 </button>

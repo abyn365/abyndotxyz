@@ -400,24 +400,24 @@ export default function MusicPlayerBar() {
               {/* Lyrics button */}
               <button
                 onClick={toggleLyrics}
-                className="rounded-full p-1.5 transition-colors hover:bg-white/5"
+                className="rounded-full p-2 sm:p-1.5 min-h-[44px] min-w-[44px] flex items-center justify-center transition-colors hover:bg-white/5"
                 style={{
                   color: isLyricsOpen ? accent : "var(--text-secondary)",
                 }}
                 aria-label="Lyrics"
                 title="Lyrics"
               >
-                <Mic2 className="h-3.5 w-3.5" />
+                <Mic2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
               </button>
 
               {/* Show controls button (if collapsed) */}
               {!expanded && (
                 <button
                   onClick={() => setIsExpanded(true)}
-                  className="rounded-full p-1.5 transition-colors hover:bg-white/5 text-[var(--text-secondary)]"
+                  className="rounded-full p-2 sm:p-1.5 min-h-[44px] min-w-[44px] flex items-center justify-center transition-colors hover:bg-white/5 text-[var(--text-secondary)]"
                   aria-label="Expand"
                 >
-                  <ChevronUp className="h-3.5 w-3.5" />
+                  <ChevronUp className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                 </button>
               )}
 
@@ -425,10 +425,10 @@ export default function MusicPlayerBar() {
               {!expanded && (
                 <button
                   onClick={dismiss}
-                  className="rounded-full p-1.5 transition-colors hover:bg-white/5 text-[var(--text-secondary)]"
+                  className="rounded-full p-2 sm:p-1.5 min-h-[44px] min-w-[44px] flex items-center justify-center transition-colors hover:bg-white/5 text-[var(--text-secondary)]"
                   aria-label="Close"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                 </button>
               )}
             </div>
@@ -451,6 +451,7 @@ export default function MusicPlayerBar() {
                       <button
                         onClick={prev}
                         disabled={!hasPrev}
+                        data-cursor="Prev"
                         className="rounded-full p-1.5 transition-all duration-150 hover:bg-white/5 disabled:opacity-25 active:scale-95"
                         aria-label="Previous"
                       >
@@ -459,6 +460,7 @@ export default function MusicPlayerBar() {
 
                       <motion.button
                         onClick={isPlaying ? pause : resume}
+                        data-cursor={isPlaying ? "Pause" : "Play"}
                         className="flex h-8 w-8 items-center justify-center rounded-full mx-1 transition-all duration-150 active:scale-95"
                         style={{
                           background: `linear-gradient(135deg, ${accent}, ${accentColor.secondary})`,

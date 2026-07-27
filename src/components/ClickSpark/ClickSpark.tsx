@@ -28,7 +28,7 @@ if (isBrowser) {
       if (!this.svg) return;
       
       const sparks = Array.from(this.svg.children);
-      const size = parseInt(sparks[0].getAttribute("y1") || "30");
+      const size = 18;
       const offset = size / 2 + "px";
 
       const keyframes = (i: number) => {
@@ -36,19 +36,21 @@ if (isBrowser) {
 
         return [
           {
-            strokeDashoffset: size * 3,
-            transform: `rotate(${deg}) translateY(${offset})`,
+            strokeDashoffset: size * 2.5,
+            opacity: 1,
+            transform: `rotate(${deg}) translateY(${offset}) scale(0.6)`,
           },
           {
-            strokeDashoffset: size,
-            transform: `rotate(${deg}) translateY(0)`,
+            strokeDashoffset: 0,
+            opacity: 0,
+            transform: `rotate(${deg}) translateY(0) scale(1.2)`,
           },
         ];
       };
 
       const options: KeyframeAnimationOptions = {
-        duration: 660,
-        easing: "cubic-bezier(0.25, 1, 0.5, 1)",
+        duration: 380,
+        easing: "cubic-bezier(0.16, 1, 0.3, 1)",
         fill: "forwards",
       };
 
@@ -56,11 +58,8 @@ if (isBrowser) {
     }
 
     private setSparkPosition(e: MouseEvent) {
-      // Get exact click position
       const x = e.clientX;
       const y = e.clientY;
-      
-      // Center the spark on the click position
       this.style.left = `${x}px`;
       this.style.top = `${y}px`;
     }
@@ -80,10 +79,10 @@ if (isBrowser) {
             overflow: visible;
           }
         </style>
-        <svg width="30" height="30" viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4" stroke="var(--click-spark-color, #ffffff)" transform="rotate(-20)">
+        <svg width="24" height="24" viewBox="0 0 80 80" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" stroke="var(--click-spark-color, currentColor)">
           ${Array.from(
-            { length: 8 },
-            () => `<line x1="50" y1="30" x2="50" y2="4" stroke-dasharray="30" stroke-dashoffset="30" style="transform-origin: center" />`
+            { length: 10 },
+            () => `<line x1="40" y1="24" x2="40" y2="4" stroke-dasharray="20" stroke-dashoffset="20" style="transform-origin: center" />`
           ).join("")}
         </svg>
       `;

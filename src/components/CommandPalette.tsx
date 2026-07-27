@@ -16,8 +16,10 @@ import {
   Cpu,
   CornerDownLeft,
   Cloud,
-  Music
+  Music,
+  MousePointer
 } from "lucide-react";
+import { toggleCustomCursor } from "./CustomCursor";
 
 interface CommandItem {
   id: string;
@@ -175,6 +177,16 @@ export default function CommandPalette() {
         const nextVal = !current;
         localStorage.setItem("site-weather-overlay", nextVal ? "true" : "false");
         window.dispatchEvent(new CustomEvent("site-weather-overlay-change", { detail: nextVal }));
+      }
+    },
+    {
+      id: "cursor-toggle",
+      category: "Themes",
+      label: "Toggle Custom Cursor",
+      sublabel: "Turn interactive magnetic custom cursor on/off",
+      icon: MousePointer,
+      action: () => {
+        toggleCustomCursor();
       }
     }
   ];
