@@ -1,6 +1,6 @@
-const PBKDF2_ITERATIONS = 600_000;
+const PBKDF2_ITERATIONS = 100_000;
 const PBKDF2_HASH_PATTERN =
-  /^\$pbkdf2-sha256\$600000\$([a-f0-9]{32})\$([a-f0-9]{64})$/;
+  /^\$pbkdf2-sha256\$100000\$([a-f0-9]{32})\$([a-f0-9]{64})$/;
 const LEGACY_HASH_PATTERN = /^(?:\$argon2(?:id|i|d)\$|\$2[aby]\$)/;
 
 function toHex(bytes: Uint8Array): string {

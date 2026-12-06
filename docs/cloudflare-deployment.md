@@ -42,7 +42,7 @@ The command:
 
 1. Shows any uncommitted changes and asks whether to deploy the entire worktree.
 2. Lists the Cloudflare account's D1/R2 resources so you can confirm they match `wrangler.toml`.
-3. Collects the Turnstile keys and admin username/password. It hashes the admin password locally with PBKDF2-SHA-256 (600,000 iterations), which uses Workers-compatible Web Crypto.
+3. Collects the Turnstile keys and admin username/password. It hashes the admin password locally with PBKDF2-SHA-256 (100,000 iterations), the maximum supported by Workers Web Crypto.
 4. Runs lint, type-checking, tests, and the Cloudflare build.
 5. Asks before applying remote D1 migrations and deploying.
 6. Sets the required Worker secrets, then offers optional integration secrets one by one.
