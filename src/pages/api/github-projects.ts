@@ -34,6 +34,7 @@ export default async function handler(
   try {
     const headers: Record<string, string> = {
       Accept: 'application/vnd.github+json',
+      'User-Agent': 'diri.pp.ua v3.0.0 (https://github.com/abyn365/abyndotxyz)',
     };
 
     if (process.env.GITHUB_TOKEN) {
@@ -102,7 +103,8 @@ export default async function handler(
     const sortedRepos = repos.sort((a, b) => b.stars - a.stars);
 
     return res.status(200).json({ repos: sortedRepos });
-  } catch {
+  } catch (error) {
+    console.error('Failed to fetch GitHub repositories:', error);
     return res.status(500).json({ error: 'Unable to fetch GitHub repositories' });
   }
 }

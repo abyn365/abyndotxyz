@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
-import { Calendar, EyeOff } from "lucide-react";
+import { Calendar, Clock, EyeOff } from "lucide-react";
 import { PageFooter } from "../../components/PageFooter";
 import { getPosts } from "../../lib/blog";
 import type { GetServerSideProps } from "next";
@@ -10,6 +10,7 @@ interface BlogPost {
   slug: string;
   title: string;
   description: string;
+  content: string;
   published: boolean;
   coverImage?: string;
   tags?: string[];
@@ -78,6 +79,12 @@ export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] 
       (post.tags && post.tags.some((t) => t.toLowerCase().includes(searchLower)));
     return matchesTag && matchesSearch;
   });
+
+  const getReadingTime = (content: string) => {
+    const wordCount = content.split(/\s+/).length;
+    const time = Math.max(1, Math.round(wordCount / 200));
+    return `${time} min read`;
+  };
 
   return (
     <>
@@ -192,6 +199,10 @@ export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] 
                           <Calendar className="h-3.5 w-3.5" />
                           {date}
                         </time>
+                        <span className="flex items-center gap-1">
+                          <Clock className="h-3.5 w-3.5" />
+                          {getReadingTime(post.content)}
+                        </span>
                         {!post.published && (
                           <span className="flex items-center gap-1 text-amber-400">
                             <EyeOff className="h-3.5 w-3.5" /> Draft

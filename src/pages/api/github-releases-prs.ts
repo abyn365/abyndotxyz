@@ -25,7 +25,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const cacheKey = "github-releases-prs-v1";
+  const cacheKey = "github-releases-prs-v2";
   
   // 1. Try serving from cache first
   try {
@@ -41,6 +41,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const username = "abyn365";
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
+    "User-Agent": "diri.pp.ua v3.0.0 (https://github.com/abyn365/abyndotxyz)",
   };
   
   if (process.env.GITHUB_TOKEN) {
