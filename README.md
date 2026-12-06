@@ -8,7 +8,7 @@ Start at the [documentation index](./docs/README.md) for setup, deployment, conf
 
 ## Local development
 
-Install Bun and Node.js 18 or newer. Then run:
+Install Bun and Node.js 20.9 or newer. Then run:
 
 ```sh
 bun install

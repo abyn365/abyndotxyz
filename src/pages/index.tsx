@@ -10,7 +10,6 @@ import {
   Laptop,
   MessageSquare,
   Heart,
-  Code,
   Mail,
 } from "lucide-react";
 import {
@@ -35,10 +34,12 @@ import {
 import TimeWeather from "../components/TimeWeather";
 import Projects from "../components/Projects";
 import { PageFooter } from "../components/PageFooter";
+import DiscordStatus from "../components/Misc/DiscordStatus.misc";
 import ActivityHistory from "../components/Misc/ActivityHistory";
 import GameDetailsModal from "../components/Misc/GameDetailsModal";
 import GuildDetailsModal from "../components/Misc/GuildDetailsModal";
 import Typewriter, { RotatingTypewriter } from "../components/Typewriter";
+import { AdminBadge } from "../components/AdminBadge";
 
 // Guestbook Message Type
 interface GuestbookMessage {
@@ -47,6 +48,16 @@ interface GuestbookMessage {
   message: string;
   timestamp: number;
   likes?: string[];
+  isAdmin?: boolean;
+  replies?: GuestbookReply[];
+}
+
+interface GuestbookReply {
+  id: string;
+  username: string;
+  message: string;
+  timestamp: number;
+  isAdmin?: boolean;
 }
 
 /* ─── Age counter ─────────────────────────────────────── */
@@ -115,31 +126,6 @@ const SOCIAL_LINKS = [
   { label: "Pinterest", name: "@abyn6", url: "/pinterest", icon: SiPinterest },
   { label: "Email", name: "yanb@waifu.club", url: "mailto:yanb@waifu.club", icon: Mail },
 ];
-
-// Activity Timer helper inside status tab
-function ActivityTimer({ start }: { start: number }) {
-  const [elapsed, setElapsed] = useState(0);
-
-  useEffect(() => {
-    const tick = () => {
-      setElapsed(Math.floor((Date.now() - start) / 1000));
-    };
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [start]);
-
-  const h = Math.floor(elapsed / 3600);
-  const m = Math.floor((elapsed % 3600) / 60);
-  const s = elapsed % 60;
-
-  const timeString =
-    h > 0
-      ? `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`
-      : `${m}:${s.toString().padStart(2, "0")}`;
-
-  return <span>{timeString}</span>;
-}
 
 // Discord Inline Backtick & Plain URL Markdown Formatter
 function parseBio(text: string) {
@@ -1170,113 +1156,13 @@ export default function Home() {
               </div>
             </div>
 
-            <div className={`grid gap-3 ${statusInfo?.activity && statusInfo.spotify ? "md:grid-cols-2" : ""}`}>
-              {statusInfo?.activity ? (
-                <div className="relative flex items-center gap-4 overflow-hidden rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] p-4">
-                  {statusInfo.activity.image ? (
-                    <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--discord-card-border)] bg-[#1e1f22]">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={statusInfo.activity.image}
-                        alt={statusInfo.activity.name}
-                        width={64}
-                        height={64}
-                        className="h-full w-full object-cover"
-                      />
-                      {statusInfo.activity.smallImage && (
-                        <div className="absolute bottom-0 right-0 h-6 w-6 overflow-hidden rounded-full border-2 border-[var(--bg-primary)] bg-[#1e1f22]">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={statusInfo.activity.smallImage}
-                            alt=""
-                            width={24}
-                            height={24}
-                            className="h-full w-full object-cover"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)]">
-                      <Code className="h-6 w-6 text-[var(--discord-card-secondary)]" />
-                    </div>
-                  )}
-
-                  <div className="min-w-0 flex-1">
-                    <h4 className="truncate text-sm font-bold text-[var(--discord-card-text)]">
-                      {statusInfo.activity.name}
-                    </h4>
-                    {statusInfo.activity.details && (
-                      <p className="mt-0.5 truncate text-xs text-[var(--discord-card-secondary)]">
-                        {statusInfo.activity.details}
-                      </p>
-                    )}
-                    {statusInfo.activity.state && (
-                      <p className="truncate text-xs text-[var(--discord-card-secondary)]">
-                        {statusInfo.activity.state}
-                      </p>
-                    )}
-                    {statusInfo.activity.timestamps?.start && (
-                      <p className="mt-1 flex items-center gap-1 font-mono text-[11px] text-green-400">
-                        <Activity aria-hidden="true" className="h-3 w-3" />
-                        <ActivityTimer
-                          start={statusInfo.activity.timestamps.start}
-                        />
-                      </p>
-                    )}
-                  </div>
-                </div>
-              ) : null}
-
-              {statusInfo?.spotify ? (
-                <div
-                  className="rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] p-4"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    {statusInfo.spotify.albumArtUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={statusInfo.spotify.albumArtUrl}
-                        alt={`${statusInfo.spotify.album} album cover`}
-                        width={56}
-                        height={56}
-                        className="h-14 w-14 shrink-0 rounded-md object-cover"
-                      />
-                    ) : null}
-                    <div className="min-w-0">
-                      <p className="flex items-center gap-1.5 text-xs text-[var(--discord-card-secondary)]">
-                        <SiSpotify aria-hidden="true" className="h-3.5 w-3.5" />
-                        Listening
-                      </p>
-                      <p className="truncate text-sm font-semibold text-[var(--discord-card-text)]">
-                        {statusInfo.spotify.song}
-                      </p>
-                      <p className="truncate text-xs text-[var(--discord-card-secondary)]">
-                        {statusInfo.spotify.artist} · {statusInfo.spotify.album}
-                      </p>
-                    </div>
-                  </div>
-                  {statusInfo.spotify.songUrl ? (
-                    <a
-                      href={statusInfo.spotify.songUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-3 inline-flex min-h-11 items-center text-xs font-medium text-[var(--discord-card-text)] underline-offset-4 hover:underline"
-                    >
-                      Open in Spotify
-                    </a>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {!statusInfo?.activity && !statusInfo?.spotify ? (
-                <div className="rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] p-4 py-6 text-center text-xs italic text-[var(--discord-card-secondary)]">
-                  {presenceLoading
-                    ? "Checking Discord activity..."
-                    : "No active games, apps, or Spotify listening right now."}
-                </div>
-              ) : null}
-            </div>
+            {presenceLoading ? (
+              <div className="rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] p-4 py-6 text-center text-xs italic text-[var(--discord-card-secondary)]">
+                Checking Discord activity...
+              </div>
+            ) : (
+              <DiscordStatus status={statusInfo} />
+            )}
 
             {/* Recently Active list */}
             <ActivityHistory
@@ -1568,6 +1454,7 @@ export default function Home() {
                               <span className="text-xs font-bold text-neutral-200">
                                 {msg.name}
                               </span>
+                              {msg.isAdmin && <AdminBadge />}
                               <span className="text-[9px] text-neutral-500">
                                 {dateString} · {timeString}
                               </span>
@@ -1627,9 +1514,9 @@ export default function Home() {
                         )}
 
                         {/* Replies List */}
-                        {((msg as any).replies || []).length > 0 && (
+                        {msg.replies && msg.replies.length > 0 && (
                           <div className="mt-2 space-y-2 border-l border-white/5 pl-4">
-                            {((msg as any).replies || []).map((reply: any) => {
+                            {msg.replies.map((reply) => {
                               const rDate = new Date(
                                 reply.timestamp
                               ).toLocaleDateString(undefined, {
@@ -1645,11 +1532,7 @@ export default function Home() {
                                     <span className="font-bold text-neutral-300">
                                       {reply.username}
                                     </span>
-                                    {reply.username === "abynb" && (
-                                      <span className="py-0.2 scale-90 rounded border border-red-500/20 bg-red-500/10 px-1 text-[8px] font-bold uppercase tracking-wider text-red-500">
-                                        Admin
-                                      </span>
-                                    )}
+                                    {reply.isAdmin && <AdminBadge />}
                                     <span className="text-[9px] text-neutral-500">
                                       {rDate}
                                     </span>

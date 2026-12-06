@@ -3,6 +3,11 @@ import { kv } from "../../../../lib/kv";
 import { createVisitorSession, verifyCsrfRequest } from "../../../../lib/auth";
 import { verifyPassword } from "../../../../lib/password";
 import { getSecret } from "../../../../lib/secrets";
+import {
+  LOGIN_ATTEMPT_WINDOW_SECONDS,
+  MAX_LOGIN_ATTEMPTS,
+  retryAfterSeconds,
+} from "../../../../lib/login-throttle";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -17,7 +22,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const { username, password, token } = req.body;
 
-  if (!username || !password) {
+  if (typeof username !== "string" || !username || typeof password !== "string" || !password) {
     return res.status(400).json({ success: false, error: "Username and password are required" });
   }
 
@@ -28,6 +33,22 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     req.socket?.remoteAddress ||
     "Unknown IP";
   const ip = rawIp.split(",")[0].trim();
+  const cleanUsername = username.trim().toLowerCase();
+  const failKey = `failed_login_attempts:visitor:${ip}`;
+  let loginAttempts: { value: number; expiresAt: number };
+  try {
+    loginAttempts = await kv.increment(failKey, LOGIN_ATTEMPT_WINDOW_SECONDS);
+  } catch (error) {
+    console.error("Could not check visitor login rate limit:", error);
+    return res.status(503).json({ success: false, error: "Login is temporarily unavailable" });
+  }
+  if (loginAttempts.value > MAX_LOGIN_ATTEMPTS) {
+    res.setHeader("Retry-After", String(retryAfterSeconds(loginAttempts.expiresAt)));
+    return res.status(429).json({
+      success: false,
+      error: "Too many login attempts. Try again after the retry period.",
+    });
+  }
 
   const turnstileSecret = await getSecret("TURNSTILE_SECRET_KEY");
   if (!turnstileSecret) {
@@ -56,25 +77,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(500).json({ success: false, error: "Failed to verify security token. Please try again later." });
   }
 
-  const cleanUsername = username.trim().toLowerCase();
-
   const handleLoginFailure = async () => {
-    const failKey = `failed_login_attempts:visitor:${cleanUsername}:${ip}`;
-    const currentAttempts = (await kv.get<number>(failKey)) || 0;
-    const newAttempts = currentAttempts + 1;
-    await kv.set(failKey, newAttempts, { ex: 3600 }); // Expire in 1 hour
-
-    if (newAttempts > 3) {
+    if (loginAttempts.value === 4) {
       try {
         const { sendDiscordWebhook } = await import("../../../../lib/discord");
         await sendDiscordWebhook({
           title: "⚠️ Security Alert: Failed Visitor Login",
           color: 16711680, // #FF0000
-          description: `More than 3 failed login attempts detected for visitor account.`,
+          description: "More than 3 failed login attempts detected for visitor account.",
           fields: [
             { name: "Target Username", value: cleanUsername, inline: true },
             { name: "IP Address", value: ip, inline: true },
-            { name: "Total Failures (1hr)", value: String(newAttempts), inline: true }
+            { name: "Total Failures (1hr)", value: String(loginAttempts.value), inline: true }
           ]
         });
       } catch (whErr) {
@@ -101,7 +115,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     // 4. Create Session
     await createVisitorSession(res, cleanUsername);
-    await kv.del(`failed_login_attempts:visitor:${cleanUsername}:${ip}`);
+    await kv.del(failKey);
     return res.status(200).json({ success: true, user: { username: cleanUsername } });
   } catch (error) {
     console.error("Visitor login error:", error);

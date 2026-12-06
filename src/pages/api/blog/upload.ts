@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getAdminSession, verifyCsrfRequest } from "../../../lib/auth";
 import { uploadFile } from "../../../lib/r2";
+import { createBlogAssetObjectKey } from "../../../lib/blog-upload";
 
 // Increase standard body size limit to allow larger uploads (e.g. 50MB)
 export const config = {
@@ -38,8 +39,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           throw new Error("Invalid bulk file payload");
         }
         const buffer = Buffer.from(f.fileContent, "base64");
-        const cleanName = f.fileName.replace(/[^a-zA-Z0-9.-]/g, "_");
-        const objectKey = `blog/assets/${Date.now()}-${cleanName}`;
+        const objectKey = createBlogAssetObjectKey(f.fileName);
         const url = await uploadFile(objectKey, buffer, f.fileType);
         return { fileName: f.fileName, url };
       });
@@ -57,8 +57,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     const buffer = Buffer.from(fileContent, "base64");
-    const cleanName = fileName.replace(/[^a-zA-Z0-9.-]/g, "_");
-    const objectKey = `blog/assets/${Date.now()}-${cleanName}`;
+    const objectKey = createBlogAssetObjectKey(fileName);
     const url = await uploadFile(objectKey, buffer, fileType);
 
     return res.status(200).json({

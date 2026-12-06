@@ -1,6 +1,6 @@
 # Environment and Worker configuration
 
-The project reads secrets from `process.env`. For local development, copy `.env.example` to `.env`. For production, set secrets with `bun run deploy:setup` or `wrangler secret put`. Never commit secret values.
+The project reads secrets from `process.env`. Use Bun and Node.js 20.9 or newer. For local development, copy `.env.example` to `.env`. For production, set secrets with `bun run deploy:setup` or `wrangler secret put`. Never commit secret values.
 
 `bun run deploy:setup` checks the configured Worker secret names and keeps existing values. Wrangler does not reveal secret values, so the script only prompts for required secrets that are missing. Existing optional integrations are skipped unless you run with `REFRESH_OPTIONAL_SECRETS=1`. The public Turnstile site key is a build-time value, not a Worker secret. Setup reuses it from the shell, `.env.local`, or `.env`, and saves a newly entered key in ignored `.env.local`.
 
@@ -38,6 +38,7 @@ Skip any integration you do not use. The deployment script asks before setting e
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REFRESH_TOKEN` | Spotify now-playing and top-track routes. Set all three.                                                                                      |
 | `SPOTIFY_SP_DC`                                                       | Spotify Canvas lookup through the Spotify resolver.                                                                                           |
 | `PAXSENIX_API_KEY`                                                    | Fallback provider for Spotify Canvas lookup.                                                                                                  |
+| `VPNAPI_API_KEY`                                                      | Optional VPNAPI.io lookups for visitor security logs.                                                                                          |
 | `DISCORD_WEBHOOK_URL`                                                 | Notifications for configured site events.                                                                                                     |
 | `DISCORD_BOT_TOKEN`                                                   | Discord guild and game-profile lookups.                                                                                                       |
 | `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`                            | Twitch game-profile details. Set both.                                                                                                        |
@@ -46,6 +47,8 @@ Skip any integration you do not use. The deployment script asks before setting e
 | `DISCORD_USER_TOKEN` or `DISCORD_TOKEN`                               | Optional legacy game-profile lookup. A user token may violate Discord's terms; leave both unset unless you have confirmed the use is allowed. |
 
 `NEXT_PUBLIC_DISCORD_ID` is an optional build-time fallback. The Worker already receives `DISCORD_ID` from `wrangler.toml`.
+
+Visitor logs store the Cloudflare-provided IP address, requested pathname, and available VPNAPI.io flags. Query strings are not stored. Repeated requests for the same IP and path are recorded at most once every 15 minutes, and all visitor-log writes share a conservative cap of 1,000 rows per UTC day. Rows older than 30 days are pruned when a visit is recorded or an admin opens the logs, so cleanup may be delayed during inactivity; the daily cap bounds retained logs to about 30,000 rows. When `VPNAPI_API_KEY` is set, lookups are limited to one per IP per UTC day and a hard cap of 800 reservations per UTC day, leaving 20% headroom under VPNAPI's published 1,000-request/day free-plan limit. Successful lookups are cached for 24 hours; failed or quota-limited results are cached for 5 minutes, and a failed lookup is not retried for that IP until the next UTC day. Quota reservations are stored in D1 and old days are pruned on the next lookup. VPN, proxy, Tor, and relay results are informational only. VPNAPI's supplied terms prohibit automated calls in mass; confirm the current terms and quota before enabling per-visitor lookups. Admins can add exact IPv4 or IPv6 addresses to a manual site-wide ban list; `/admin`, `/api/admin/*`, and `/api/auth/*` remain reachable for recovery.
 
 ## Variables not used by the app
 

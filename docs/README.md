@@ -14,6 +14,11 @@ Use this page to find the current guide for each task. Cloudflare deployment is 
 - [API reference](./api.md)
 - [Discord webhook notifications](./webhook.md)
 
+## Security and moderation
+
+- [Environment and Worker configuration](./configuration.md) covers VPNAPI.io lookups, visitor-log retention, and manual IP bans.
+- The [API reference](./api.md) lists the visitor logging and admin moderation routes.
+
 ## Site features
 
 - [Blog features and Markdown](./blog_features.md)

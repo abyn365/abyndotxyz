@@ -33,28 +33,23 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    const current = (await kv.get<GuestbookEntry[]>("guestbook")) || [];
-    const entryIndex = current.findIndex((entry) => entry.id === messageId);
+    let likes: string[] | null = null;
+    await kv.update<GuestbookEntry[]>(
+      "guestbook",
+      (entries) => entries.map((entry) => {
+        if (entry.id !== messageId) return entry;
+        const currentLikes = entry.likes || [];
+        likes = currentLikes.includes(visitorSession.username)
+          ? currentLikes.filter((username) => username !== visitorSession.username)
+          : [...currentLikes, visitorSession.username];
+        return { ...entry, likes };
+      }),
+      []
+    );
 
-    if (entryIndex === -1) {
+    if (!likes) {
       return res.status(404).json({ success: false, error: "Guestbook message not found" });
     }
-
-    const entry = current[entryIndex];
-    const likes = entry.likes || [];
-    const username = visitorSession.username;
-    
-    const likeIndex = likes.indexOf(username);
-    if (likeIndex > -1) {
-      likes.splice(likeIndex, 1); // Unlike
-    } else {
-      likes.push(username); // Like
-    }
-
-    entry.likes = likes;
-    current[entryIndex] = entry;
-
-    await kv.set("guestbook", current);
 
     return res.status(200).json({ success: true, likes });
   } catch (error) {

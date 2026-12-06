@@ -1,17 +1,19 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
-interface D1Result<Row> {
+export interface D1Result<Row> {
   results?: Row[];
   success: boolean;
+  meta?: { changes?: number };
 }
 
-interface D1PreparedStatement {
+export interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
   first<Row>(): Promise<Row | null>;
+  all<Row>(): Promise<D1Result<Row>>;
   run(): Promise<D1Result<unknown>>;
 }
 
-interface D1Database {
+export interface D1Database {
   prepare(query: string): D1PreparedStatement;
   batch(statements: D1PreparedStatement[]): Promise<D1Result<unknown>[]>;
 }
@@ -35,6 +37,7 @@ interface R2Bucket {
 export interface CloudflareBindings {
   DB: D1Database;
   MEDIA: R2Bucket;
+  VPNAPI_API_KEY?: string;
 }
 
 export async function getCloudflareBindings(): Promise<CloudflareBindings> {

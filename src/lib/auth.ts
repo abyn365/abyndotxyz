@@ -26,31 +26,37 @@ export function parseCookies(req: NextApiRequest): Record<string, string> {
   return list;
 }
 
-// Keep a cached JWT/CSRF secret in memory, loaded from secrets or kv
-let csrfSecret: string | null = null;
-async function getCsrfSecret(): Promise<string> {
-  if (csrfSecret) return csrfSecret;
+// Share the first load so concurrent requests cannot create different fallback secrets.
+export function createCsrfSecretLoader(
+  getConfiguredSecret: () => Promise<string | null>,
+  getOrCreateFallbackSecret: () => Promise<string>
+): () => Promise<string> {
+  let secretPromise: Promise<string> | null = null;
+  return () => {
+    if (!secretPromise) {
+      const loading = (async () => {
+        const secret = await getConfiguredSecret();
+        if (secret) return secret;
+        return getOrCreateFallbackSecret();
+      })();
 
-  // Try system keychain / env
-  const secret = await getSecret("JWT_SECRET");
-  if (secret) {
-    csrfSecret = secret;
-    return secret;
-  }
-
-  // Check D1-backed KV
-  const dbSecret = await kv.get<string>("auth:csrf_secret");
-  if (dbSecret) {
-    csrfSecret = dbSecret;
-    return dbSecret;
-  }
-
-  // Generate random secret and save it
-  const newSecret = `${crypto.randomUUID()}${crypto.randomUUID()}`;
-  await kv.set("auth:csrf_secret", newSecret);
-  csrfSecret = newSecret;
-  return newSecret;
+      secretPromise = loading.catch((error) => {
+        secretPromise = null;
+        throw error;
+      });
+    }
+    return secretPromise;
+  };
 }
+
+const getCsrfSecret = createCsrfSecretLoader(
+  () => getSecret("JWT_SECRET"),
+  () =>
+    kv.getOrSet(
+      "auth:csrf_secret",
+      () => `${crypto.randomUUID()}${crypto.randomUUID()}`
+    )
+);
 
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    ADMIN AUTHENTICATION (Dashboard)

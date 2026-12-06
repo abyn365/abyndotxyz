@@ -17,6 +17,37 @@ The site uses same-origin API routes. Production examples use `https://diri.pp.u
 | `GET /api/canvas`             | Spotify Canvas URL lookup.                                                               | `artist` and `title` query parameters; optional Spotify/Paxsenix credentials.             |
 | `GET`, `HEAD /api/media/:key` | Reads supported uploads from the private `mine` R2 bucket.                               | Only keys under `blog/assets/` are public.                                                |
 
+## Blog and community
+
+| Route | Purpose | Access |
+| --- | --- | --- |
+| `GET /api/blog` | Lists published posts; an admin session also receives drafts. | Public, with extra results for admins. |
+| `GET /api/blog/:slug` | Returns a post, its likes, and its comments. | Published posts are public; drafts require an admin session. |
+| `POST /api/blog/comment` | Adds a comment. | Visitor session and CSRF token required. |
+| `DELETE /api/blog/comment` | Removes a comment. | Comment author or admin session, plus CSRF token. |
+| `POST /api/blog/like` | Toggles a post like. | Visitor session and CSRF token required. |
+| `GET /api/guestbook` | Lists guestbook entries. | Public. |
+| `POST /api/guestbook` | Adds a guestbook entry. | Turnstile verification required. |
+| `POST /api/guestbook/like` | Toggles an entry like. | Visitor session and CSRF token required. |
+| `POST /api/guestbook/reply` | Adds a reply. | Visitor session and CSRF token required. |
+
+Authors whose username matches the configured `ADMIN_USERNAME` receive a public `isAdmin` marker in comment and guestbook responses. The configured username itself is not returned as a separate field.
+
+Admin and visitor login endpoints accept five credential submissions per source IP in a fixed one-hour window. Further submissions return `429` with a `Retry-After` header; a successful login clears that IP's counter.
+
+## Visitor security and moderation
+
+| Route | Purpose | Access |
+| --- | --- | --- |
+| `POST /api/security/visit` | Records the current page pathname and the Cloudflare-provided visitor IP. | Public; returns `204` when the trusted IP header is unavailable. |
+| `GET /api/admin/community` | Lists recent guestbook entries and blog comments. | Admin session required. |
+| `DELETE /api/admin/community` | Deletes a guestbook entry or blog comment. | Admin session and CSRF token required. |
+| `GET /api/admin/security?page=N` | Lists recent visitor logs and one page of IP bans (25 per page). | Admin session required. |
+| `POST /api/admin/security` | Adds an exact IPv4 or IPv6 address ban. | Admin session and CSRF token required. |
+| `DELETE /api/admin/security` | Removes an exact IP address ban. | Admin session and CSRF token required. |
+
+Visitor logs keep the pathname without query strings, suppress the same IP/path for 15 minutes, and accept at most 1,000 writes per UTC day. Rows older than 30 days are pruned when a visit is recorded or an admin reads the logs, so cleanup can be delayed during inactivity. When configured, VPNAPI.io lookups are limited to one per IP per UTC day and 800 reservations per UTC day; these flags never create bans automatically. See [Environment and Worker configuration](./configuration.md) for retention, caching, and secret setup.
+
 ## Discord profile
 
 ```sh

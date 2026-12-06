@@ -4,7 +4,7 @@ The site runs as a Cloudflare Worker built with OpenNext. D1 stores application 
 
 ## What you need
 
-- Bun and Node.js 18 or newer.
+- Bun and Node.js 20.9 or newer.
 - Wrangler authenticated to the Cloudflare account that manages `diri.pp.ua`.
 - The D1 database and R2 bucket named in `wrangler.toml`.
 - A Turnstile widget for `diri.pp.ua`, with its public site key and secret key.
@@ -44,7 +44,7 @@ The command:
 2. Lists the Cloudflare account's D1/R2 resources so you can confirm they match `wrangler.toml`.
 3. Checks which Worker secrets already exist. Existing required and optional secrets are kept, because Wrangler cannot read their values back.
 4. Reuses `NEXT_PUBLIC_TURNSTILE_SITE_KEY` from the shell, `.env.local`, or `.env`. If it is not set, setup asks once and saves it to the ignored `.env.local` file.
-5. Prompts only for missing required Worker secrets. It hashes a newly entered admin password locally with PBKDF2-SHA-256 (100,000 iterations), the maximum supported by Workers Web Crypto.
+5. Prompts only for missing required Worker secrets. It hashes a newly entered admin password locally with the project's PBKDF2-SHA-256 format (100,000 iterations).
 6. Runs lint, type-checking, tests, and the Cloudflare build.
 7. Asks before applying remote D1 migrations and deploying.
 8. Deploys, sets newly supplied required Worker secrets, then offers optional integrations that are not already configured.
@@ -61,9 +61,11 @@ To prompt to replace existing optional integration secrets as well:
 REFRESH_OPTIONAL_SECRETS=1 bun run deploy:setup
 ```
 
-The script cannot retrieve or back up existing secret values. Keep your own secure copy of any credentials before rotating them. If `ADMIN_PASSWORD_HASH` contains a hash made with the old 600,000-iteration setting, rotate it once with `ROTATE_ADMIN_PASSWORD=1`; the current Worker runtime supports up to 100,000 iterations.
+The script cannot retrieve or back up existing secret values. Keep your own secure copy of any credentials before rotating them. If `ADMIN_PASSWORD_HASH` contains a hash made with the old 600,000-iteration setting, rotate it once with `ROTATE_ADMIN_PASSWORD=1`; the current verifier accepts the 100,000-iteration format.
 
 The script does not create a Turnstile widget or obtain third-party credentials. Create the widget and have the keys ready before setup. See the [configuration reference](./configuration.md) for all required and optional values.
+
+`VPNAPI_API_KEY` is optional and is offered with the other optional Worker secrets. When configured, visitor page views are looked up once per IP per 24 hours (failed lookups retry after 5 minutes); VPN, proxy, Tor, and relay flags never create bans automatically. Visitor IPs and page paths older than 30 days are pruned on a new visit or when an admin opens the logs. IP bans are manual, exact-address bans and stay in effect until removed. Admin and auth routes remain accessible so an administrator can undo a ban.
 
 Do not run `bun run deploy` as a substitute for setup on a new Worker. The setup command configures required admin and Turnstile secrets after the first deployment.
 

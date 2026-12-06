@@ -1,6 +1,6 @@
 # Local development on Windows
 
-Install Bun and Node.js 18 or newer. From the repository root, run:
+Install Bun and Node.js 20.9 or newer. From the repository root, run:
 
 ```powershell
 bun install

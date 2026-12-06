@@ -1,11 +1,11 @@
-import type { NextComponentType } from "next";
 import Image from "next/image";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Activity, Disc3, ExternalLink, Music } from "lucide-react";
 import { useTheme } from "../ThemeProvider";
 
 import { DISCORD_ID } from "../../lib/discord";
+import { getTimestampProgress } from "../../lib/discord-progress";
 const LANYARD_SOCKET = "wss://api.lanyard.rest/socket";
 
 import { LanyardActivity, LanyardPresence, StatusData } from "../../@types/discord-status.type";
@@ -163,17 +163,30 @@ const Visualizer = ({ isPlaying }: { isPlaying: boolean }) => {
 const ProgressBar = ({
   current,
   total,
+  label,
 }: {
   current: number;
   total: number;
-  color?: string;
+  label: string;
 }) => {
-  const safeTotal = Math.max(total, 1);
-  const percent = Math.min(Math.max((current / safeTotal) * 100, 0), 100);
+  const safeTotal = Number.isFinite(total) && total > 0 ? total : 1;
+  const safeCurrent = Number.isFinite(current)
+    ? Math.min(Math.max(current, 0), safeTotal)
+    : 0;
+  const percent = (safeCurrent / safeTotal) * 100;
 
   return (
-    <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--accent-bar)]">
+    <div
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={safeTotal}
+      aria-valuenow={safeCurrent}
+      aria-valuetext={`${formatTime(safeCurrent)} of ${formatTime(safeTotal)}`}
+      className="h-1 w-full overflow-hidden rounded-full bg-[var(--accent-bar)]"
+    >
       <div
+        aria-hidden="true"
         className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
         style={{ width: `${percent}%` }}
       />
@@ -237,27 +250,13 @@ const ActivityPanel = ({
   activity,
   activeDevice,
   theme,
+  now,
 }: {
   activity: NonNullable<StatusData["activity"]>;
   activeDevice: string | null | undefined;
   theme: "light" | "dark";
+  now: number;
 }) => {
-  const [elapsedTime, setElapsedTime] = useState(0);
-
-  useEffect(() => {
-    if (!activity.timestamps?.start) return;
-
-    const updateElapsed = () => {
-      setElapsedTime(
-        Math.floor((Date.now() - activity.timestamps!.start) / 1000)
-      );
-    };
-
-    updateElapsed();
-    const interval = setInterval(updateElapsed, 1000);
-    return () => clearInterval(interval);
-  }, [activity.timestamps?.start]);
-
   const rawTextParts = [activity.details, activity.state, activity.smallText]
     .flatMap((part) => part?.split(/\n+/) ?? [])
     .map((part) => part.trim())
@@ -281,9 +280,12 @@ const ActivityPanel = ({
   const activityLabel = activity.name
     ? `${stringFromType(activity.type)} ${activity.name}`
     : stringFromType(activity.type);
-  const activityDuration =
-    activity.timestamps?.end && activity.timestamps?.start
-      ? Math.max(activity.timestamps.end - activity.timestamps.start, 0)
+  const elapsedTime =
+    typeof activity.timestamps?.start === "number" &&
+    Number.isFinite(activity.timestamps.start) &&
+    activity.timestamps.start >= 0 &&
+    Number.isFinite(now)
+      ? Math.max(Math.floor((now - activity.timestamps.start) / 1000), 0)
       : 0;
   const elapsedText =
     elapsedTime > 0
@@ -291,14 +293,15 @@ const ActivityPanel = ({
           .toString()
           .padStart(2, "0")} elapsed`
       : null;
-  const showProgress =
-    [2, 3].includes(activity.type ?? -1) &&
-    activity.timestamps?.start &&
-    activity.timestamps?.end;
-  const activityProgressText = showProgress
-    ? `${formatTime(
-        Math.min(Math.max(elapsedTime * 1000, 0), activityDuration)
-      )} / ${formatTime(activityDuration)}`
+  const activityProgress = getTimestampProgress(
+    activity.timestamps?.start,
+    activity.timestamps?.end,
+    now
+  );
+  const activityProgressText = activityProgress
+    ? `${formatTime(activityProgress.current)} / ${formatTime(
+        activityProgress.duration
+      )}`
     : "";
   const subtitle =
     activity.type === 2 || activity.type === 3 ? undefined : activity.state;
@@ -389,11 +392,12 @@ const ActivityPanel = ({
                   : subtitle || elapsedText}
               </p>
             )}
-            {showProgress ? (
+            {activityProgress ? (
               <div className="mt-2 space-y-1.5">
                 <ProgressBar
-                  current={Math.max(elapsedTime * 1000, 0)}
-                  total={Math.max(activityDuration, 1)}
+                  current={activityProgress.current}
+                  total={activityProgress.duration}
+                  label="Activity progress"
                 />
                 <div className="flex items-center justify-between gap-3 text-[10px] text-[var(--text-secondary)]">
                   <span className="shrink-0 tabular-nums">
@@ -411,27 +415,22 @@ const ActivityPanel = ({
 
 const SpotifyPanel = ({
   spotify,
-  songProgress,
+  now,
   theme,
 }: {
   spotify: NonNullable<StatusData["spotify"]>;
-  songProgress: number;
+  now: number;
   theme: "light" | "dark";
 }) => {
   const spotifyUrl =
     spotify.spotifyUrl ||
     spotify.songUrl ||
     buildSpotifyTrackUrl(spotify.trackId);
-  const progressText = useMemo(() => {
-    if (!spotify.timestamps?.start) return "";
-    const elapsed = Math.max(songProgress, 0);
-    const total = spotify.timestamps.end
-      ? Math.max(spotify.timestamps.end - spotify.timestamps.start, 0)
-      : 0;
-    return total
-      ? `${formatTime(elapsed)} / ${formatTime(total)}`
-      : formatTime(elapsed);
-  }, [songProgress, spotify.timestamps]);
+  const progress = getTimestampProgress(
+    spotify.timestamps?.start,
+    spotify.timestamps?.end,
+    now
+  );
   const overlayClass =
     theme === "dark"
       ? "pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(255,255,255,0.015),transparent_40%)]"
@@ -487,21 +486,21 @@ const SpotifyPanel = ({
           </div>
 
           <div className="mt-2 space-y-1.5">
-            <ProgressBar
-              current={Math.max(songProgress, 0)}
-              total={
-                spotify.timestamps?.end && spotify.timestamps.start
-                  ? Math.max(
-                      spotify.timestamps.end - spotify.timestamps.start,
-                      1
-                    )
-                  : 1000
-              }
-            />
+            {progress ? (
+              <ProgressBar
+                current={progress.current}
+                total={progress.duration}
+                label="Track progress"
+              />
+            ) : null}
             <div className="flex items-center justify-between gap-3 text-[10px] text-[var(--text-secondary)]">
               <Visualizer isPlaying={true} />
               <span className="shrink-0 tabular-nums">
-                {progressText || "Playing now"}
+                {progress
+                  ? `${formatTime(progress.current)} / ${formatTime(
+                      progress.duration
+                    )}`
+                  : "Playing now"}
               </span>
             </div>
           </div>
@@ -511,26 +510,29 @@ const SpotifyPanel = ({
   );
 };
 
-const DiscordStatus: NextComponentType = () => {
+const DiscordStatus = ({
+  status: providedStatus,
+}: {
+  status?: StatusData | null;
+}) => {
   const { theme } = useTheme();
-  const [status, setStatus] = useState<StatusData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [songProgress, setSongProgress] = useState(0);
-  const songProgressRef = useRef<NodeJS.Timeout | null>(null);
+  const [fetchedStatus, setFetchedStatus] = useState<StatusData | null>(null);
+  const [fetchedLoading, setFetchedLoading] = useState(true);
+  const [now, setNow] = useState(0);
+  const status =
+    providedStatus === undefined ? fetchedStatus : providedStatus;
+  const loading =
+    providedStatus === undefined ? fetchedLoading : false;
+  const shouldFetchStatus = providedStatus === undefined;
 
   const applyStatus = (statusData: StatusData) => {
-    setStatus(statusData);
-    if (statusData.spotify?.timestamps?.start) {
-      setSongProgress(
-        Math.max(Date.now() - statusData.spotify.timestamps.start, 0)
-      );
-    } else {
-      setSongProgress(0);
-    }
-    setLoading(false);
+    setFetchedStatus(statusData);
+    setFetchedLoading(false);
   };
 
   useEffect(() => {
+    if (!shouldFetchStatus) return;
+
     let socket: WebSocket | null = null;
     let heartbeat: NodeJS.Timeout | null = null;
     let fallbackPoll: NodeJS.Timeout | null = null;
@@ -541,7 +543,7 @@ const DiscordStatus: NextComponentType = () => {
         applyStatus(await statusRes.json());
       } catch (error) {
         console.error("Failed to fetch activity data:", error);
-        setLoading(false);
+        setFetchedLoading(false);
       }
     };
 
@@ -584,26 +586,34 @@ const DiscordStatus: NextComponentType = () => {
       if (fallbackPoll) clearInterval(fallbackPoll);
       socket?.close();
     };
-  }, []);
+  }, [shouldFetchStatus]);
 
   useEffect(() => {
-    if (songProgressRef.current) {
-      clearInterval(songProgressRef.current);
-      songProgressRef.current = null;
-    }
+    const activityStart = status?.activity?.timestamps?.start;
+    const hasActivityStart =
+      typeof activityStart === "number" &&
+      Number.isFinite(activityStart) &&
+      activityStart >= 0;
+    const hasSpotifyProgress = Boolean(
+      getTimestampProgress(
+        status?.spotify?.timestamps?.start,
+        status?.spotify?.timestamps?.end
+      )
+    );
+    if (!hasActivityStart && !hasSpotifyProgress) return;
 
-    if (status?.spotify?.timestamps?.start) {
-      songProgressRef.current = setInterval(() => {
-        setSongProgress((prev) => prev + 1000);
-      }, 1000);
-    }
-
+    const updateNow = () => setNow(Date.now());
+    updateNow();
+    const interval = setInterval(updateNow, 1000);
     return () => {
-      if (songProgressRef.current) {
-        clearInterval(songProgressRef.current);
-      }
+      clearInterval(interval);
     };
-  }, [status?.spotify?.timestamps?.start]);
+  }, [
+    status?.activity?.timestamps?.start,
+    status?.activity?.timestamps?.end,
+    status?.spotify?.timestamps?.start,
+    status?.spotify?.timestamps?.end,
+  ]);
 
   if (loading) return null;
 
@@ -627,13 +637,14 @@ const DiscordStatus: NextComponentType = () => {
             activity={status!.activity!}
             activeDevice={status?.activeDevice}
             theme={theme}
+            now={now}
           />
         ) : null}
 
         {hasSpotify ? (
           <SpotifyPanel
             spotify={status!.spotify!}
-            songProgress={songProgress}
+            now={now}
             theme={theme}
           />
         ) : null}

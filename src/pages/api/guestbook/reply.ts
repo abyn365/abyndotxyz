@@ -1,12 +1,15 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { kv } from "../../../lib/kv";
 import { getVisitorSession, verifyCsrfRequest } from "../../../lib/auth";
+import { getSecret } from "../../../lib/secrets";
+import { matchesAdminUsername } from "../../../lib/identity";
 
 interface GuestbookReply {
   id: string;
   username: string;
   message: string;
   timestamp: number;
+  isAdmin?: boolean;
 }
 
 interface GuestbookEntry {
@@ -19,15 +22,7 @@ interface GuestbookEntry {
 }
 
 function sanitize(str: string): string {
-  if (typeof str !== "string") return "";
-  return str
-    .trim()
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#x27;")
-    .replace(/\//g, "&#x2F;");
+  return typeof str === "string" ? str.trim() : "";
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -62,40 +57,43 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   // 2.5 Blocked words validation
+  let blockedWords: string[];
   try {
-    const blockedWords = (await kv.get<string[]>("admin:blocked_words")) || [];
-    const messageLower = cleanMessage.toLowerCase();
-    const hasBlockedWord = blockedWords.some((word) => messageLower.includes(word));
-    if (hasBlockedWord) {
-      return res.status(400).json({ success: false, error: "Your reply contains prohibited terms." });
-    }
-  } catch (e) {
-    console.warn("Blocked words validation warning:", e);
+    blockedWords = (await kv.get<string[]>("admin:blocked_words")) || [];
+  } catch (error) {
+    console.error("Guestbook reply moderation lookup failed:", error);
+    return res.status(503).json({ success: false, error: "Reply moderation is temporarily unavailable." });
+  }
+
+  if (blockedWords.some((word) => cleanMessage.toLowerCase().includes(word))) {
+    return res.status(400).json({ success: false, error: "Your reply contains prohibited terms." });
   }
 
   try {
-    const current = (await kv.get<GuestbookEntry[]>("guestbook")) || [];
-    const entryIndex = current.findIndex((entry) => entry.id === messageId);
-
-    if (entryIndex === -1) {
-      return res.status(404).json({ success: false, error: "Guestbook entry not found" });
-    }
-
-    const entry = current[entryIndex];
-    const replies = entry.replies || [];
-
     const newReply: GuestbookReply = {
-      id: Math.random().toString(36).substring(2, 11),
+      id: crypto.randomUUID(),
       username: session.username,
       message: cleanMessage,
       timestamp: Date.now(),
+      isAdmin: matchesAdminUsername(
+        session.username,
+        await getSecret("ADMIN_USERNAME")
+      ),
     };
 
-    replies.push(newReply);
-    entry.replies = replies;
-    current[entryIndex] = entry;
-
-    await kv.set("guestbook", current);
+    let found = false;
+    await kv.update<GuestbookEntry[]>(
+      "guestbook",
+      (entries) => entries.map((entry) => {
+        if (entry.id !== messageId) return entry;
+        found = true;
+        return { ...entry, replies: [...(entry.replies || []), newReply] };
+      }),
+      []
+    );
+    if (!found) {
+      return res.status(404).json({ success: false, error: "Guestbook entry not found" });
+    }
 
     // Send Discord Webhook notification
     try {

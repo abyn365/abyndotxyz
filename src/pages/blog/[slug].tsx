@@ -16,7 +16,10 @@ import {
   Check,
 } from "lucide-react";
 import { PageFooter } from "../../components/PageFooter";
+import { AdminBadge } from "../../components/AdminBadge";
 import { getComments, getLikes, getPostBySlug } from "../../lib/blog";
+import { getSecret } from "../../lib/secrets";
+import { matchesAdminUsername } from "../../lib/identity";
 import { parseMarkdown } from "../../lib/markdown";
 
 interface BlogPost {
@@ -36,6 +39,7 @@ interface BlogComment {
   username: string;
   content: string;
   createdAt: number;
+  isAdmin?: boolean;
 }
 
 interface Props {
@@ -890,18 +894,14 @@ export default function BlogPostPage({
                       >
                         <div className="flex items-start justify-between gap-4">
                           <div className="space-y-1">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="text-xs font-bold text-[var(--text-primary)]">
                                 {comment.username}
                               </span>
+                              {comment.isAdmin && <AdminBadge />}
                               <span className="text-[10px] text-[var(--text-secondary)]">
                                 {date}
                               </span>
-                              {comment.username === "admin" && (
-                                <span className="py-0.2 rounded border border-red-500/20 bg-red-500/10 px-1 text-[8px] font-bold uppercase tracking-wider text-red-500">
-                                  Admin
-                                </span>
-                              )}
                             </div>
                             <p className="whitespace-pre-wrap text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
                               {comment.content}
@@ -1067,12 +1067,18 @@ export const getServerSideProps: GetServerSideProps = async ({ params }) => {
       };
     }
     const likes = await getLikes(slug);
+    const adminUsername = await getSecret("ADMIN_USERNAME");
     const comments = await getComments(slug);
     return {
       props: {
         post,
         likes,
-        comments: comments.sort((a: any, b: any) => a.createdAt - b.createdAt),
+        comments: comments
+          .sort((a, b) => a.createdAt - b.createdAt)
+          .map((comment) => ({
+            ...comment,
+            isAdmin: matchesAdminUsername(comment.username, adminUsername),
+          })),
       },
     };
   } catch (err) {

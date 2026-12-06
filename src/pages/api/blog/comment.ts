@@ -2,17 +2,11 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { getVisitorSession, getAdminSession, verifyCsrfRequest } from "../../../lib/auth";
 import { getPostBySlug, getComments, addComment, deleteComment } from "../../../lib/blog";
 import { kv } from "../../../lib/kv";
+import { getSecret } from "../../../lib/secrets";
+import { matchesAdminUsername } from "../../../lib/identity";
 
 function sanitize(str: string): string {
-  if (typeof str !== "string") return "";
-  return str
-    .trim()
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#x27;")
-    .replace(/\//g, "&#x2F;");
+  return typeof str === "string" ? str.trim() : "";
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -47,15 +41,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     // 2.5 Blocked words validation
+    let blockedWords: string[];
     try {
-      const blockedWords = (await kv.get<string[]>("admin:blocked_words")) || [];
-      const messageLower = cleanContent.toLowerCase();
-      const hasBlockedWord = blockedWords.some((word: string) => messageLower.includes(word));
-      if (hasBlockedWord) {
-        return res.status(400).json({ success: false, error: "Your comment contains prohibited terms." });
-      }
-    } catch (e) {
-      console.warn("Blocked words validation warning:", e);
+      blockedWords = (await kv.get<string[]>("admin:blocked_words")) || [];
+    } catch (error) {
+      console.error("Blocked words validation failed:", error);
+      return res.status(503).json({ success: false, error: "Comment moderation is temporarily unavailable." });
+    }
+
+    if (blockedWords.some((word) => cleanContent.toLowerCase().includes(word))) {
+      return res.status(400).json({ success: false, error: "Your comment contains prohibited terms." });
     }
 
     try {
@@ -67,6 +62,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
       // Add comment
       const comment = await addComment(slug, visitorSession.username, cleanContent);
+      const adminUsername = await getSecret("ADMIN_USERNAME");
 
       // Send Discord Webhook notification
       try {
@@ -86,7 +82,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         console.error("Failed to send comment webhook:", whErr);
       }
 
-      return res.status(200).json({ success: true, comment });
+      return res.status(200).json({
+        success: true,
+        comment: {
+          ...comment,
+          isAdmin: matchesAdminUsername(comment.username, adminUsername),
+        },
+      });
     } catch (error) {
       console.error(`Error adding comment on post "${slug}":`, error);
       return res.status(500).json({ success: false, error: "Failed to post comment" });

@@ -23,21 +23,23 @@ export async function getPhotoById(id: string): Promise<Photo | null> {
 }
 
 export async function savePhoto(photo: Photo): Promise<void> {
-  const photos = await getPhotos();
-  const existingIndex = photos.findIndex((p) => p.id === photo.id);
-  
-  if (existingIndex > -1) {
-    photos[existingIndex] = photo;
-  } else {
-    photos.push(photo);
-  }
-
-  await kv.set("photos:index", photos);
+  await kv.update<Photo[]>(
+    "photos:index",
+    (photos) => {
+      const existingIndex = photos.findIndex((item) => item.id === photo.id);
+      if (existingIndex > -1) {
+        return photos.map((item, index) => index === existingIndex ? photo : item);
+      }
+      return [...photos, photo];
+    },
+    []
+  );
 }
 
 export async function deletePhoto(id: string): Promise<void> {
-  const photos = await getPhotos();
-  const filteredPhotos = photos.filter((p) => p.id !== id);
-
-  await kv.set("photos:index", filteredPhotos);
+  await kv.update<Photo[]>(
+    "photos:index",
+    (photos) => photos.filter((photo) => photo.id !== id),
+    []
+  );
 }

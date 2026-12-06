@@ -1,5 +1,7 @@
 import type { AppProps } from "next/app";
+import { useEffect } from "react";
 import Head from "next/head";
+import { useRouter } from "next/router";
 import { ThemeProvider } from "../components/ThemeProvider";
 import Navbar from "../components/Navbar";
 import InteractiveBackground from "../components/InteractiveBackground";
@@ -13,6 +15,19 @@ import "@fontsource/sen/400.css";
 import "@fontsource/sen/700.css";
 
 function MyApp({ Component, pageProps }: AppProps) {
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!router.isReady) return;
+    const path = router.asPath.split(/[?#]/, 1)[0];
+    fetch("/api/security/visit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path }),
+      keepalive: true,
+    }).catch((error) => console.error("Failed to record site visit:", error));
+  }, [router.asPath, router.isReady]);
+
   return (
     <ThemeProvider>
       <Head>

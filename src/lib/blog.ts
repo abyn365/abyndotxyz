@@ -60,30 +60,27 @@ export async function getPostBySlug(slug: string): Promise<BlogPost | null> {
 }
 
 export async function savePost(post: BlogPost): Promise<void> {
-  // Get all existing posts
-  const posts = await getPosts();
-  const existingIndex = posts.findIndex((p) => p.slug === post.slug);
-  
-  if (existingIndex > -1) {
-    posts[existingIndex] = post;
-  } else {
-    posts.push(post);
-  }
-
-  // Re-build metadata index
-  const index = posts.map(getMetadata);
-
   await kv.set(`blog:post:${post.slug}`, post);
-  await kv.set("blog:posts", index);
+  await kv.update<BlogMetadata[]>(
+    "blog:posts",
+    (index) => {
+      const metadata = getMetadata(post);
+      const existingIndex = index.findIndex((item) => item.slug === post.slug);
+      return existingIndex > -1
+        ? index.map((item, position) => position === existingIndex ? metadata : item)
+        : [...index, metadata];
+    },
+    []
+  );
 }
 
 export async function deletePost(slug: string): Promise<void> {
-  const posts = await getPosts();
-  const filteredPosts = posts.filter((p) => p.slug !== slug);
-  const index = filteredPosts.map(getMetadata);
-
   await kv.del([`blog:post:${slug}`, `blog:comments:${slug}`, `blog:likes:${slug}`]);
-  await kv.set("blog:posts", index);
+  await kv.update<BlogMetadata[]>(
+    "blog:posts",
+    (index) => index.filter((post) => post.slug !== slug),
+    []
+  );
 }
 
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -95,18 +92,14 @@ export async function getLikes(slug: string): Promise<string[]> {
 }
 
 export async function toggleLike(slug: string, username: string): Promise<string[]> {
-  const likes = await getLikes(slug);
-  const index = likes.indexOf(username);
-  
-  if (index > -1) {
-    likes.splice(index, 1); // Unlike
-  } else {
-    likes.push(username); // Like
-  }
-
-  await kv.set(`blog:likes:${slug}`, likes);
-
-  return likes;
+  return kv.update<string[]>(
+    `blog:likes:${slug}`,
+    (likes) =>
+      likes.includes(username)
+        ? likes.filter((likedBy) => likedBy !== username)
+        : [...likes, username],
+    []
+  );
 }
 
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -118,7 +111,6 @@ export async function getComments(slug: string): Promise<BlogComment[]> {
 }
 
 export async function addComment(slug: string, username: string, content: string): Promise<BlogComment> {
-  const comments = await getComments(slug);
   const newComment: BlogComment = {
     id: crypto.randomUUID(),
     username,
@@ -126,21 +118,19 @@ export async function addComment(slug: string, username: string, content: string
     createdAt: Date.now(),
   };
 
-  comments.push(newComment);
-
-  // Keep up to 500 comments to prevent performance issues
-  if (comments.length > 500) {
-    comments.shift();
-  }
-
-  await kv.set(`blog:comments:${slug}`, comments);
+  await kv.update<BlogComment[]>(
+    `blog:comments:${slug}`,
+    (comments) => [...comments, newComment].slice(-500),
+    []
+  );
 
   return newComment;
 }
 
 export async function deleteComment(slug: string, commentId: string): Promise<void> {
-  const comments = await getComments(slug);
-  const filtered = comments.filter((c) => c.id !== commentId);
-
-  await kv.set(`blog:comments:${slug}`, filtered);
+  await kv.update<BlogComment[]>(
+    `blog:comments:${slug}`,
+    (comments) => comments.filter((comment) => comment.id !== commentId),
+    []
+  );
 }

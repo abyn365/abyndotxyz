@@ -1,0 +1,381 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import type { D1Database, D1PreparedStatement, D1Result } from "../lib/cloudflare";
+import { NextRequest } from "next/server";
+
+interface VisitRow {
+  id: number;
+  ip: string;
+  path: string;
+  visited_at: number;
+  lookup_status: string;
+  security: string | null;
+  location: string | null;
+  network: string | null;
+}
+
+interface BanRow {
+  ip: string;
+  reason: string;
+  created_at: number;
+  created_by: string;
+}
+
+class MemoryStatement implements D1PreparedStatement {
+  private values: unknown[] = [];
+
+  constructor(
+    private readonly database: MemoryDatabase,
+    private readonly query: string
+  ) {}
+
+  bind(...values: unknown[]): D1PreparedStatement {
+    this.values = values;
+    return this;
+  }
+
+  async first<Row>(): Promise<Row | null> {
+    if (this.query.includes("FROM site_ip_security_cache")) {
+      const [ip] = this.values as [string];
+      return (this.database.cache.get(ip) as Row | undefined) || null;
+    }
+
+    if (this.query.includes("COUNT(*) AS total FROM site_ip_bans")) {
+      return ({ total: this.database.bans.size } as Row);
+    }
+
+    if (this.query.includes("FROM site_ip_bans WHERE ip = ?")) {
+      if (this.database.failBanLookup) throw new Error("D1 unavailable");
+      const [ip] = this.values as [string];
+      return (this.database.bans.has(ip) ? { banned: 1 } : null) as Row | null;
+    }
+
+    if (this.query.startsWith("INSERT INTO site_ip_visits") && this.query.includes("RETURNING id")) {
+      const [ip, path, visitedAt, dayStart, limit, duplicateIp, duplicatePath, after] =
+        this.values as [string, string, number, number, number, string, string, number];
+      if (
+        this.database.visits.filter((visit) => visit.visited_at >= dayStart).length >= limit ||
+        this.database.visits.some(
+          (visit) =>
+            visit.ip === duplicateIp &&
+            visit.path === duplicatePath &&
+            visit.visited_at > after
+        )
+      ) {
+        return null;
+      }
+
+      const row: VisitRow = {
+        id: this.database.nextVisitId++,
+        ip,
+        path,
+        visited_at: visitedAt,
+        lookup_status: "unavailable",
+        security: null,
+        location: null,
+        network: null,
+      };
+      this.database.visits.push(row);
+      return ({ id: row.id } as Row);
+    }
+
+    return null;
+  }
+
+  async all<Row>(): Promise<D1Result<Row>> {
+    if (this.query.includes("FROM site_ip_bans ORDER BY")) {
+      const [limit, offset] = this.values as [number, number];
+      const results = [...this.database.bans.values()]
+        .sort((a, b) => b.created_at - a.created_at || a.ip.localeCompare(b.ip))
+        .slice(offset, offset + limit);
+      return { success: true, results: results as Row[] };
+    }
+
+    if (this.query.includes("FROM site_ip_visits ORDER BY")) {
+      const [limit] = this.values as [number];
+      const results = [...this.database.visits]
+        .sort((a, b) => b.visited_at - a.visited_at)
+        .slice(0, limit);
+      return { success: true, results: results as Row[] };
+    }
+
+    return { success: true, results: [] };
+  }
+
+  async run(): Promise<D1Result<unknown>> {
+    if (this.query.startsWith("DELETE FROM site_ip_visits")) {
+      const [before] = this.values as [number];
+      this.database.visits = this.database.visits.filter((visit) => visit.visited_at >= before);
+      return { success: true, meta: { changes: 1 } };
+    }
+
+    if (this.query.startsWith("DELETE FROM site_ip_security_cache")) {
+      const [before] = this.values as [number];
+      for (const [ip, row] of this.database.cache) {
+        if (row.expires_at <= before) this.database.cache.delete(ip);
+      }
+      return { success: true, meta: { changes: 1 } };
+    }
+
+    if (this.query.startsWith("DELETE FROM site_ip_security_lookups")) {
+      const [beforeDay] = this.values as [string];
+      for (const key of this.database.lookupReservations) {
+        if (key.split("|", 1)[0] < beforeDay) this.database.lookupReservations.delete(key);
+      }
+      return { success: true, meta: { changes: 1 } };
+    }
+
+    if (this.query.startsWith("INSERT INTO site_ip_security_lookups")) {
+      const [day, ip, , quotaDay, limit] = this.values as [string, string, number, string, number];
+      const key = `${day}|${ip}`;
+      const reservations = [...this.database.lookupReservations].filter((value) =>
+        value.startsWith(`${quotaDay}|`)
+      ).length;
+      if (this.database.lookupReservations.has(key) || reservations >= limit) {
+        return { success: true, meta: { changes: 0 } };
+      }
+      this.database.lookupReservations.add(key);
+      return { success: true, meta: { changes: 1 } };
+    }
+
+    if (this.query.startsWith("INSERT INTO site_ip_security_cache")) {
+      const [ip, expires_at, data] = this.values as [string, number, string];
+      this.database.cache.set(ip, { expires_at, data });
+      return { success: true, meta: { changes: 1 } };
+    }
+
+    if (this.query.startsWith("UPDATE site_ip_visits SET")) {
+      const [lookup_status, security, location, network, id] = this.values as [
+        string,
+        string | null,
+        string | null,
+        string | null,
+        number,
+      ];
+      const row = this.database.visits.find((visit) => visit.id === id);
+      if (row) Object.assign(row, { lookup_status, security, location, network });
+      return { success: true, meta: { changes: row ? 1 : 0 } };
+    }
+
+    if (this.query.startsWith("INSERT INTO site_ip_bans")) {
+      const [ip, reason, created_at, created_by] = this.values as [string, string, number, string];
+      this.database.bans.set(ip, { ip, reason, created_at, created_by });
+      return { success: true, meta: { changes: 1 } };
+    }
+
+    if (this.query.startsWith("DELETE FROM site_ip_bans")) {
+      const [ip] = this.values as [string];
+      this.database.bans.delete(ip);
+      return { success: true, meta: { changes: 1 } };
+    }
+
+    return { success: true, meta: { changes: 0 } };
+  }
+}
+
+class MemoryDatabase implements D1Database {
+  cache = new Map<string, { expires_at: number; data: string }>();
+  visits: VisitRow[] = [];
+  bans = new Map<string, BanRow>();
+  lookupReservations = new Set<string>();
+  nextVisitId = 1;
+  failBanLookup = false;
+
+  prepare(query: string): D1PreparedStatement {
+    return new MemoryStatement(this, query);
+  }
+
+  async batch(statements: D1PreparedStatement[]): Promise<D1Result<unknown>[]> {
+    const results: D1Result<unknown>[] = [];
+    for (const statement of statements) results.push(await statement.run());
+    return results;
+  }
+}
+
+let database = new MemoryDatabase();
+let vpnApiKey: string | undefined = "test-key";
+let vpnCalls = 0;
+const originalFetch = globalThis.fetch;
+const contextKey = Symbol.for("__cloudflare-context__");
+let previousContext: PropertyDescriptor | undefined;
+
+const ipSecurity = await import("../lib/ip-security");
+const { proxy } = await import("../proxy");
+
+beforeEach(() => {
+  database = new MemoryDatabase();
+  vpnApiKey = "test-key";
+  vpnCalls = 0;
+  previousContext = Object.getOwnPropertyDescriptor(globalThis, contextKey);
+  const env = {};
+  Object.defineProperties(env, {
+    DB: { get: () => database },
+    VPNAPI_API_KEY: { get: () => vpnApiKey },
+  });
+  Object.defineProperty(globalThis, contextKey, {
+    configurable: true,
+    value: { env },
+  });
+  globalThis.fetch = (async () => {
+    vpnCalls++;
+    return new Response(
+      JSON.stringify({
+        security: { vpn: false, proxy: false, tor: false, relay: false },
+        location: { country: "Indonesia" },
+        network: { name: "Example Network" },
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  }) as unknown as typeof fetch;
+});
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+  if (previousContext) {
+    Object.defineProperty(globalThis, contextKey, previousContext);
+  } else {
+    Reflect.deleteProperty(globalThis, contextKey);
+  }
+});
+
+describe("IP security input normalization", () => {
+  test("normalizes valid IPv4 and IPv6 addresses", () => {
+    expect(ipSecurity.normalizeIp("192.0.2.1")).toBe("192.0.2.1");
+    expect(ipSecurity.normalizeIp("2001:0db8:0:0:0:0:0:1")).toBe("2001:db8::1");
+  });
+
+  test("rejects malformed or ambiguous addresses", () => {
+    expect(ipSecurity.normalizeIp("127.1")).toBeNull();
+    expect(ipSecurity.normalizeIp("127.0.0.01")).toBeNull();
+    expect(ipSecurity.normalizeIp("192.0.2.1/24")).toBeNull();
+    expect(ipSecurity.normalizeIp("not-an-ip")).toBeNull();
+  });
+
+  test("stores only a same-site pathname, not query strings", () => {
+    expect(ipSecurity.normalizeVisitPath("/blog/post?token=private#comments")).toBe("/blog/post");
+    expect(ipSecurity.normalizeVisitPath("https://example.com/")).toBe("/");
+    expect(ipSecurity.normalizeVisitPath("//example.com/path")).toBe("/");
+  });
+});
+
+describe("IP security storage and lookups", () => {
+  test("uses a cached security result without contacting VPNAPI", async () => {
+    const expected = {
+      lookupStatus: "checked",
+      security: { vpn: true, proxy: false, tor: false, relay: false },
+      location: { country: "Indonesia" },
+      network: { name: "Cached ISP" },
+    };
+    database.cache.set("192.0.2.10", {
+      expires_at: Date.now() + 60_000,
+      data: JSON.stringify(expected),
+    });
+
+    await ipSecurity.recordIpVisit("192.0.2.10", "/");
+
+    expect(vpnCalls).toBe(0);
+    expect(database.visits[0]?.lookup_status).toBe("checked");
+    expect(JSON.parse(database.visits[0]?.network || "null")).toEqual({ name: "Cached ISP" });
+  });
+
+  test("limits duplicate log entries and total daily writes", async () => {
+    vpnApiKey = undefined;
+    await ipSecurity.recordIpVisit("192.0.2.20", "/");
+    await ipSecurity.recordIpVisit("192.0.2.20", "/");
+    expect(database.visits).toHaveLength(1);
+
+    for (let index = 0; index < 1000; index++) {
+      const ip = `198.51.${Math.floor(index / 254)}.${(index % 254) + 1}`;
+      await ipSecurity.recordIpVisit(ip, `/page-${index}`);
+    }
+    expect(database.visits).toHaveLength(1000);
+  });
+
+  test("reserves no more than 800 VPNAPI lookups per UTC day", async () => {
+    for (let index = 0; index < 801; index++) {
+      const ip = `203.0.${Math.floor(index / 254)}.${(index % 254) + 1}`;
+      await ipSecurity.recordIpVisit(ip, `/page-${index}`);
+    }
+
+    expect(vpnCalls).toBe(800);
+    expect(database.lookupReservations.size).toBe(800);
+    expect(database.visits[800]?.lookup_status).toBe("unavailable");
+  });
+
+  test("checks and paginates exact IP bans", async () => {
+    for (let index = 0; index < 30; index++) {
+      const ip = `192.0.2.${index + 1}`;
+      database.bans.set(ip, {
+        ip,
+        reason: "",
+        created_at: index,
+        created_by: "admin",
+      });
+    }
+
+    expect(await ipSecurity.isIpBanned("192.0.2.1")).toBe(true);
+    expect(await ipSecurity.isIpBanned("192.0.2.99")).toBe(false);
+    const firstPage = await ipSecurity.getIpBans(1);
+    const secondPage = await ipSecurity.getIpBans(2);
+    expect(firstPage.bans).toHaveLength(25);
+    expect(firstPage.total).toBe(30);
+    expect(firstPage.totalPages).toBe(2);
+    expect(secondPage.bans).toHaveLength(5);
+  });
+});
+
+describe("site-wide IP ban proxy", () => {
+  test("blocks banned visitors and allows unbanned visitors", async () => {
+    database.bans.set("198.51.100.10", {
+      ip: "198.51.100.10",
+      reason: "abuse",
+      created_at: Date.now(),
+      created_by: "admin",
+    });
+
+    const blocked = await proxy(
+      new NextRequest("https://diri.pp.ua/", {
+        headers: { "cf-connecting-ip": "198.51.100.10" },
+      })
+    );
+    const allowed = await proxy(
+      new NextRequest("https://diri.pp.ua/", {
+        headers: { "cf-connecting-ip": "198.51.100.11" },
+      })
+    );
+    expect(blocked.status).toBe(403);
+    expect(allowed.status).toBe(200);
+  });
+
+  test("returns a safe 503 when D1 ban lookup fails", async () => {
+    database.failBanLookup = true;
+    const response = await proxy(
+      new NextRequest("https://diri.pp.ua/", {
+        headers: { "cf-connecting-ip": "198.51.100.12" },
+      })
+    );
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("retry-after")).toBe("30");
+  });
+
+  test("keeps static assets and admin recovery routes reachable", async () => {
+    database.failBanLookup = true;
+    const paths = [
+      "/_next/static/app.js",
+      "/favicon.ico",
+      "/manifest.json",
+      "/admin",
+      "/api/auth/login",
+    ];
+
+    for (const path of paths) {
+      const response = await proxy(
+        new NextRequest(`https://diri.pp.ua${path}`, {
+          headers: { "cf-connecting-ip": "198.51.100.13" },
+        })
+      );
+      expect(response.status).toBe(200);
+    }
+  });
+});

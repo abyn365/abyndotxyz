@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { kv } from "../../lib/kv";
 import { getVisitorSession } from "../../lib/auth";
 import { getSecret } from "../../lib/secrets";
+import { matchesAdminUsername } from "../../lib/identity";
 
 interface GuestbookEntry {
   id: string;
@@ -9,18 +10,20 @@ interface GuestbookEntry {
   message: string;
   timestamp: number;
   likes?: string[];
+  isAdmin?: boolean;
+  replies?: GuestbookReply[];
+}
+
+interface GuestbookReply {
+  id: string;
+  username: string;
+  message: string;
+  timestamp: number;
+  isAdmin?: boolean;
 }
 
 function sanitize(str: string): string {
-  if (typeof str !== "string") return "";
-  return str
-    .trim()
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#x27;")
-    .replace(/\//g, "&#x2F;");
+  return typeof str === "string" ? str.trim() : "";
 }
 
 export default async function handler(
@@ -30,8 +33,17 @@ export default async function handler(
   if (req.method === "GET") {
     try {
       const messages = (await kv.get<GuestbookEntry[]>("guestbook")) || [];
-      // Sort: newest first
-      const sorted = [...messages].sort((a, b) => b.timestamp - a.timestamp);
+      const adminUsername = await getSecret("ADMIN_USERNAME");
+      const sorted = [...messages]
+        .sort((a, b) => b.timestamp - a.timestamp)
+        .map((entry) => ({
+          ...entry,
+          isAdmin: entry.isAdmin || matchesAdminUsername(entry.name, adminUsername),
+          replies: entry.replies?.map((reply) => ({
+            ...reply,
+            isAdmin: reply.isAdmin || matchesAdminUsername(reply.username, adminUsername),
+          })),
+        }));
       return res.status(200).json({ success: true, messages: sorted });
     } catch (error) {
       console.error("Guestbook GET error:", error);
@@ -68,7 +80,13 @@ export default async function handler(
     }
 
     // 2.5 Blocked words validation
-    const blockedWords = (await kv.get<string[]>("admin:blocked_words")) || [];
+    let blockedWords: string[];
+    try {
+      blockedWords = (await kv.get<string[]>("admin:blocked_words")) || [];
+    } catch (error) {
+      console.error("Guestbook moderation lookup failed:", error);
+      return res.status(503).json({ success: false, error: "Guestbook moderation is temporarily unavailable." });
+    }
     const messageLower = cleanMessage.toLowerCase();
     const nameLower = cleanName.toLowerCase();
     const hasBlockedWord = blockedWords.some((word) => 
@@ -132,23 +150,20 @@ export default async function handler(
     }
 
     try {
-      // Fetch current, append, save
-      const current = (await kv.get<GuestbookEntry[]>("guestbook")) || [];
       const newEntry: GuestbookEntry = {
-        id: Math.random().toString(36).substring(2, 11),
+        id: crypto.randomUUID(),
         name: cleanName,
         message: cleanMessage,
         timestamp: Date.now(),
         likes: [],
+        isAdmin: matchesAdminUsername(cleanName, await getSecret("ADMIN_USERNAME")),
       };
 
-      const updated = [newEntry, ...current];
-      // Keep only last 200 entries to maintain performance and scale
-      if (updated.length > 200) {
-        updated.splice(200);
-      }
-
-      await kv.set("guestbook", updated);
+      await kv.update<GuestbookEntry[]>(
+        "guestbook",
+        (entries) => [newEntry, ...entries].slice(0, 200),
+        []
+      );
 
       // Send Discord Webhook notification
       try {

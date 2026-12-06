@@ -4,4 +4,6 @@ Production authentication state and application data live in Cloudflare D1 throu
 
 Admin and visitor passwords are hashed before storage. Admin and visitor sessions, CSRF state, blog comments and likes, guestbook entries, and badges use the shared key/value interface backed by D1.
 
-For required secrets, resource bindings, migrations, and legacy data imports, see the [Cloudflare deployment guide](./cloudflare-deployment.md).
+Visitor IP logs, cached VPNAPI.io results, manual IP bans, and daily lookup reservations use dedicated D1 tables created by `migrations/0002_ip_security.sql` and `migrations/0003_ip_security_limits.sql`. Logs contain the Cloudflare-provided IP address, pathname without query parameters, lookup status, and any returned security, location, and network fields. Duplicate IP/path visits are suppressed for 15 minutes, visitor-log writes are capped at 1,000 per UTC day, and VPNAPI lookups are capped at 800 per UTC day. Entries older than 30 days are removed when a visit is recorded or an admin opens the security log.
+
+For required secrets, resource bindings, migrations, and legacy data imports, see the [Cloudflare deployment guide](./cloudflare-deployment.md). For the VPNAPI key and ban behavior, see [Environment and Worker configuration](./configuration.md).

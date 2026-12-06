@@ -30,7 +30,10 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { PageFooter } from "../components/PageFooter";
+import { AdminBadge } from "../components/AdminBadge";
 import { parseMarkdown } from "../lib/markdown";
+import { matchesAdminUsername } from "../lib/identity";
+import type { IpSecurityData } from "../lib/ip-security";
 
 interface BlogPost {
   slug: string;
@@ -52,6 +55,40 @@ interface Photo {
   tags?: string[];
   createdAt: number;
   blurDataUrl?: string;
+}
+
+interface ModeratedGuestbookEntry {
+  id: string;
+  name: string;
+  message: string;
+  timestamp: number;
+}
+
+interface ModeratedComment {
+  id: string;
+  username: string;
+  content: string;
+  createdAt: number;
+  slug: string;
+  title: string;
+}
+
+interface IpVisit {
+  id: number;
+  ip: string;
+  path: string;
+  visitedAt: number;
+  lookupStatus: IpSecurityData["lookupStatus"];
+  security: IpSecurityData["security"];
+  location: IpSecurityData["location"];
+  network: IpSecurityData["network"];
+}
+
+interface IpBan {
+  ip: string;
+  reason: string;
+  createdAt: number;
+  createdBy: string;
 }
 
 interface ServiceStatus {
@@ -159,6 +196,18 @@ export default function AdminDashboard() {
   const [moderationSaving, setModerationSaving] = useState(false);
   const [moderationError, setModerationError] = useState("");
   const [moderationSuccess, setModerationSuccess] = useState("");
+  const [communityEntries, setCommunityEntries] = useState<ModeratedGuestbookEntry[]>([]);
+  const [communityComments, setCommunityComments] = useState<ModeratedComment[]>([]);
+  const [communityLoading, setCommunityLoading] = useState(false);
+  const [communityError, setCommunityError] = useState("");
+  const [ipVisits, setIpVisits] = useState<IpVisit[]>([]);
+  const [ipBans, setIpBans] = useState<IpBan[]>([]);
+  const [ipBanPage, setIpBanPage] = useState({ page: 1, total: 0, totalPages: 1 });
+  const [securityLoading, setSecurityLoading] = useState(false);
+  const [securityError, setSecurityError] = useState("");
+  const [banIpInput, setBanIpInput] = useState("");
+  const [banReasonInput, setBanReasonInput] = useState("");
+  const [banSaving, setBanSaving] = useState(false);
 
   // Upgraded structural file record collections
   const [uploadUrls, setUploadUrls] = useState<UploadedFileRecord[]>([]);
@@ -300,6 +349,8 @@ export default function AdminDashboard() {
     fetchPosts();
     fetchSystemStatus();
     fetchModerationSettings();
+    fetchCommunityContent();
+    fetchIpSecurity();
     fetchPhotos();
     fetchBadges();
   };
@@ -348,6 +399,104 @@ export default function AdminDashboard() {
       setModerationError("Server connection error during moderation save.");
     } finally {
       setModerationSaving(false);
+    }
+  };
+
+  const fetchCommunityContent = async () => {
+    setCommunityLoading(true);
+    setCommunityError("");
+    try {
+      const res = await fetch("/api/admin/community");
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || `HTTP ${res.status}`);
+      setCommunityEntries(data.entries || []);
+      setCommunityComments(data.comments || []);
+    } catch (error) {
+      console.error("Failed to load community content:", error);
+      setCommunityError("Could not load guestbook entries or blog comments.");
+    } finally {
+      setCommunityLoading(false);
+    }
+  };
+
+  const fetchIpSecurity = async (page = ipBanPage.page) => {
+    setSecurityLoading(true);
+    setSecurityError("");
+    try {
+      const res = await fetch(`/api/admin/security?page=${page}`);
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || `HTTP ${res.status}`);
+      setIpVisits(data.visits || []);
+      setIpBans(data.bans || []);
+      setIpBanPage(data.banPage || { page: 1, total: 0, totalPages: 1 });
+    } catch (error) {
+      console.error("Failed to load IP security records:", error);
+      setSecurityError("Could not load visitor security records.");
+    } finally {
+      setSecurityLoading(false);
+    }
+  };
+
+  const handleDeleteCommunityContent = async (
+    kind: "guestbook" | "comment",
+    id: string,
+    slug?: string
+  ) => {
+    if (!confirm(`Delete this ${kind === "guestbook" ? "guestbook entry" : "blog comment"}?`)) return;
+    setCommunityError("");
+    try {
+      const res = await fetch("/api/admin/community", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json", "x-csrf-token": csrfToken },
+        body: JSON.stringify({ kind, id, slug }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || `HTTP ${res.status}`);
+      await fetchCommunityContent();
+    } catch (error) {
+      console.error("Failed to delete community content:", error);
+      setCommunityError("Could not delete that item. Refresh and try again.");
+    }
+  };
+
+  const handleAddIpBan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBanSaving(true);
+    setSecurityError("");
+    try {
+      const res = await fetch("/api/admin/security", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-csrf-token": csrfToken },
+        body: JSON.stringify({ ip: banIpInput, reason: banReasonInput }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || `HTTP ${res.status}`);
+      setBanIpInput("");
+      setBanReasonInput("");
+      await fetchIpSecurity();
+    } catch (error) {
+      console.error("Failed to ban IP:", error);
+      setSecurityError(error instanceof Error ? error.message : "Could not ban this IP.");
+    } finally {
+      setBanSaving(false);
+    }
+  };
+
+  const handleRemoveIpBan = async (ip: string) => {
+    if (!confirm(`Remove the site-wide ban for ${ip}?`)) return;
+    setSecurityError("");
+    try {
+      const res = await fetch("/api/admin/security", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json", "x-csrf-token": csrfToken },
+        body: JSON.stringify({ ip }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || `HTTP ${res.status}`);
+      await fetchIpSecurity();
+    } catch (error) {
+      console.error("Failed to remove IP ban:", error);
+      setSecurityError("Could not remove that ban. Refresh and try again.");
     }
   };
 
@@ -1103,7 +1252,7 @@ export default function AdminDashboard() {
                 Admin Panel
               </h1>
               <p className="text-xs text-[var(--text-secondary)]">
-                Signed in as {adminUser}
+                Signed in as {adminUser} <AdminBadge />
               </p>
             </div>
 
@@ -1885,14 +2034,15 @@ export default function AdminDashboard() {
                             <span>{username}</span>
                             <button
                               type="button"
+                              aria-label={`Remove blocked username ${username}`}
                               onClick={() => {
                                 setBlockedUsernames(
                                   blockedUsernames.filter((u) => u !== username)
                                 );
                               }}
-                              className="cursor-pointer text-[var(--text-secondary)] transition-colors hover:text-red-400"
+                              className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center text-[var(--text-secondary)] transition-colors hover:text-red-400 active:text-red-300"
                             >
-                              <X className="h-3 w-3" />
+                              <X aria-hidden="true" className="h-3 w-3" />
                             </button>
                           </div>
                         ))}
@@ -1957,14 +2107,15 @@ export default function AdminDashboard() {
                             <span>{word}</span>
                             <button
                               type="button"
+                              aria-label={`Remove blocked word ${word}`}
                               onClick={() => {
                                 setBlockedWords(
                                   blockedWords.filter((w) => w !== word)
                                 );
                               }}
-                              className="cursor-pointer text-[var(--text-secondary)] transition-colors hover:text-red-400"
+                              className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center text-[var(--text-secondary)] transition-colors hover:text-red-400 active:text-red-300"
                             >
-                              <X className="h-3 w-3" />
+                              <X aria-hidden="true" className="h-3 w-3" />
                             </button>
                           </div>
                         ))}
@@ -2025,6 +2176,302 @@ export default function AdminDashboard() {
                   </div>
                 </form>
               </motion.div>
+
+              <section className="space-y-4 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] p-4 shadow-[var(--card-shadow)] sm:p-5">
+                <div>
+                  <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                    Guestbook and blog comments
+                  </h3>
+                  <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                    Remove individual submissions from public pages.
+                  </p>
+                </div>
+                {communityError && (
+                  <p role="alert" className="text-sm text-red-400">{communityError}</p>
+                )}
+                {communityLoading ? (
+                  <p role="status" className="text-sm text-[var(--text-secondary)]">
+                    Loading recent submissions...
+                  </p>
+                ) : (
+                  <div className="grid min-w-0 gap-6 xl:grid-cols-2">
+                    <div className="min-w-0 space-y-3">
+                      <h4 className="text-xs font-bold text-[var(--text-secondary)]">
+                        Guestbook entries
+                      </h4>
+                      {communityEntries.length === 0 ? (
+                        <p className="text-sm text-[var(--text-secondary)]">
+                          No guestbook entries to moderate.
+                        </p>
+                      ) : communityEntries.map((entry) => (
+                        <article
+                          key={entry.id}
+                          className="min-w-0 space-y-2 rounded-xl border border-[var(--card-border)] p-3"
+                        >
+                          <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">
+                            <strong className="break-all text-sm text-[var(--text-primary)]">
+                              {entry.name}
+                            </strong>
+                            {matchesAdminUsername(entry.name, adminUser) && <AdminBadge />}
+                            <time className="text-xs text-[var(--text-secondary)]">
+                              {new Date(entry.timestamp).toLocaleString()}
+                            </time>
+                          </div>
+                          <p className="break-words text-sm text-[var(--text-secondary)]">
+                            {entry.message}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCommunityContent("guestbook", entry.id)}
+                            className="min-h-11 cursor-pointer rounded-lg border border-red-500/30 px-3 text-xs font-semibold text-red-400 transition-colors hover:bg-red-500/10 active:bg-red-500/20"
+                          >
+                            Delete entry
+                          </button>
+                        </article>
+                      ))}
+                    </div>
+                    <div className="min-w-0 space-y-3">
+                      <h4 className="text-xs font-bold text-[var(--text-secondary)]">
+                        Blog comments
+                      </h4>
+                      {communityComments.length === 0 ? (
+                        <p className="text-sm text-[var(--text-secondary)]">
+                          No blog comments to moderate.
+                        </p>
+                      ) : communityComments.map((comment) => (
+                        <article
+                          key={`${comment.slug}:${comment.id}`}
+                          className="min-w-0 space-y-2 rounded-xl border border-[var(--card-border)] p-3"
+                        >
+                          <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">
+                            <strong className="break-all text-sm text-[var(--text-primary)]">
+                              {comment.username}
+                            </strong>
+                            {matchesAdminUsername(comment.username, adminUser) && <AdminBadge />}
+                            <time className="text-xs text-[var(--text-secondary)]">
+                              {new Date(comment.createdAt).toLocaleString()}
+                            </time>
+                          </div>
+                          <p className="break-words text-xs text-[var(--text-secondary)]">
+                            {comment.title}
+                          </p>
+                          <p className="break-words text-sm text-[var(--text-secondary)]">
+                            {comment.content}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleDeleteCommunityContent("comment", comment.id, comment.slug)
+                            }
+                            className="min-h-11 cursor-pointer rounded-lg border border-red-500/30 px-3 text-xs font-semibold text-red-400 transition-colors hover:bg-red-500/10 active:bg-red-500/20"
+                          >
+                            Delete comment
+                          </button>
+                        </article>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              <section className="space-y-5 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] p-4 shadow-[var(--card-shadow)] sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                  <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                    Visitor IP security
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                    VPN, proxy, Tor, and relay results are for review only. They never ban visitors automatically.
+                    Visit IPs and paths older than 30 days are pruned when a visit is logged or these records are opened.
+                  </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void fetchIpSecurity()}
+                    disabled={securityLoading}
+                    className="min-h-11 cursor-pointer rounded-lg border border-[var(--card-border)] px-3 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-white/5 active:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {securityLoading ? "Refreshing..." : "Refresh records"}
+                  </button>
+                </div>
+                {securityError && (
+                  <p role="alert" className="text-sm text-red-400">{securityError}</p>
+                )}
+
+                <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,0.75fr)]">
+                  <div className="min-w-0 space-y-4">
+                    <form onSubmit={handleAddIpBan} className="grid gap-3 sm:grid-cols-2">
+                      <div className="min-w-0">
+                        <label
+                          htmlFor="ban-ip"
+                          className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]"
+                        >
+                          IP address
+                        </label>
+                        <input
+                          id="ban-ip"
+                          value={banIpInput}
+                          onChange={(event) => setBanIpInput(event.target.value)}
+                          autoComplete="off"
+                          spellCheck={false}
+                          className="min-h-11 w-full min-w-0 rounded-lg border border-[var(--card-border)] bg-black/10 px-3 text-sm text-[var(--text-primary)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                          placeholder="IPv4 or IPv6"
+                          required
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <label
+                          htmlFor="ban-reason"
+                          className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]"
+                        >
+                          Reason (optional)
+                        </label>
+                        <input
+                          id="ban-reason"
+                          value={banReasonInput}
+                          onChange={(event) => setBanReasonInput(event.target.value)}
+                          maxLength={200}
+                          className="min-h-11 w-full min-w-0 rounded-lg border border-[var(--card-border)] bg-black/10 px-3 text-sm text-[var(--text-primary)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                          placeholder="Reason for the ban"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={banSaving}
+                        className="min-h-11 cursor-pointer rounded-lg bg-[var(--accent)] px-4 text-sm font-bold text-[var(--accent-text)] transition-opacity hover:opacity-90 active:opacity-80 disabled:cursor-not-allowed disabled:opacity-50 sm:col-span-2"
+                      >
+                        {banSaving ? "Saving ban..." : "Ban this IP site-wide"}
+                      </button>
+                    </form>
+                    <div>
+                      <h4 className="mb-2 text-xs font-bold text-[var(--text-secondary)]">
+                        Active exact-IP bans
+                      </h4>
+                      {securityLoading ? (
+                        <p role="status" className="text-sm text-[var(--text-secondary)]">
+                          Loading active bans...
+                        </p>
+                      ) : ipBans.length === 0 && !securityError ? (
+                        <p className="text-sm text-[var(--text-secondary)]">
+                          No active IP bans.
+                        </p>
+                      ) : ipBans.length > 0 ? (
+                        <ul className="space-y-2">
+                          {ipBans.map((ban) => (
+                            <li
+                              key={ban.ip}
+                              className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--card-border)] p-3"
+                            >
+                              <div className="min-w-0">
+                                <p className="break-all font-mono text-sm text-[var(--text-primary)]">
+                                  {ban.ip}
+                                </p>
+                                <p className="break-words text-xs text-[var(--text-secondary)]">
+                                  {ban.reason || "No reason recorded"} · {ban.createdBy}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveIpBan(ban.ip)}
+                                className="min-h-11 cursor-pointer rounded-lg border border-[var(--card-border)] px-3 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-white/5 active:bg-white/10"
+                              >
+                                Unban
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      {ipBanPage.totalPages > 1 && (
+                        <nav
+                          aria-label="IP ban pages"
+                          className="mt-3 flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => void fetchIpSecurity(ipBanPage.page - 1)}
+                            disabled={securityLoading || ipBanPage.page <= 1}
+                            className="min-h-11 cursor-pointer rounded-lg border border-[var(--card-border)] px-3 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-white/5 active:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            Previous
+                          </button>
+                          <span aria-live="polite" className="text-xs text-[var(--text-secondary)]">
+                            Page {ipBanPage.page} of {ipBanPage.totalPages} · {ipBanPage.total} bans
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void fetchIpSecurity(ipBanPage.page + 1)}
+                            disabled={securityLoading || ipBanPage.page >= ipBanPage.totalPages}
+                            className="min-h-11 cursor-pointer rounded-lg border border-[var(--card-border)] px-3 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-white/5 active:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            Next
+                          </button>
+                        </nav>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="min-w-0">
+                    <h4 className="mb-2 text-xs font-bold text-[var(--text-secondary)]">
+                      Recent page visits
+                    </h4>
+                    {securityLoading ? (
+                      <p role="status" className="text-sm text-[var(--text-secondary)]">
+                        Loading visitor records...
+                      </p>
+                    ) : ipVisits.length === 0 ? (
+                      <p className="text-sm text-[var(--text-secondary)]">
+                        No visits recorded yet. Records appear after a page is opened.
+                      </p>
+                    ) : (
+                      <ul className="max-h-[34rem] space-y-2 overflow-y-auto pr-1">
+                        {ipVisits.map((visit) => {
+                          const flagged = visit.security
+                            ? Object.entries(visit.security)
+                                .filter(([, detected]) => detected)
+                                .map(([name]) => name.replaceAll("_", " "))
+                            : [];
+                          const location = [
+                            visit.location?.city,
+                            visit.location?.region,
+                            visit.location?.country,
+                          ].filter(Boolean).join(", ");
+                          const network =
+                            visit.network?.name || visit.network?.autonomous_system_organization;
+                          return (
+                            <li
+                              key={visit.id}
+                              className="min-w-0 space-y-1 rounded-xl border border-[var(--card-border)] p-3"
+                            >
+                              <div className="flex min-w-0 flex-wrap justify-between gap-x-3 gap-y-1">
+                                <span className="break-all font-mono text-xs text-[var(--text-primary)]">
+                                  {visit.ip}
+                                </span>
+                                <time className="text-xs text-[var(--text-secondary)]">
+                                  {new Date(visit.visitedAt).toLocaleString()}
+                                </time>
+                              </div>
+                              <p className="break-all text-xs text-[var(--text-secondary)]">
+                                {visit.path}
+                              </p>
+                              <p className="break-words text-xs text-[var(--text-secondary)]">
+                                {visit.lookupStatus === "checked"
+                                  ? flagged.length
+                                    ? `Detected: ${flagged.join(", ")}`
+                                    : "No VPN, proxy, Tor, or relay flags"
+                                  : visit.lookupStatus === "not_configured"
+                                    ? "VPNAPI key is not configured"
+                                    : "VPNAPI lookup unavailable"}
+                                {location ? ` · ${location}` : ""}
+                                  {network ? ` · ${network}` : ""}
+                              </p>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              </section>
             </div>
           )}
 

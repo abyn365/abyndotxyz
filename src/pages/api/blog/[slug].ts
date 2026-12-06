@@ -1,6 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getAdminSession, verifyCsrfRequest } from "../../../lib/auth";
 import { getPostBySlug, savePost, deletePost, getLikes, getComments } from "../../../lib/blog";
+import { getSecret } from "../../../lib/secrets";
+import { matchesAdminUsername } from "../../../lib/identity";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const { slug } = req.query;
@@ -26,13 +28,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       const likes = await getLikes(slug);
+      const adminUsername = await getSecret("ADMIN_USERNAME");
       const comments = await getComments(slug);
 
       return res.status(200).json({
         success: true,
         post,
         likes,
-        comments: comments.sort((a, b) => a.createdAt - b.createdAt), // oldest first for linear comments list
+        comments: comments
+          .sort((a, b) => a.createdAt - b.createdAt)
+          .map((comment) => ({
+            ...comment,
+            isAdmin: matchesAdminUsername(comment.username, adminUsername),
+          })),
       });
     } catch (error) {
       console.error(`Failed to fetch post "${slug}":`, error);
