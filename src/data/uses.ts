@@ -30,7 +30,7 @@ export const uses: UsesCategory[] = [
       },
       {
         name: "Bun",
-        description: "JavaScript runtime powering the VPS server and SQLite KV store via bun:sqlite.",
+        description: "JavaScript runtime used to build, test, and run project scripts.",
         url: "https://bun.sh",
         note: "primary",
       },
@@ -76,19 +76,8 @@ export const uses: UsesCategory[] = [
     name: "Hosting & infra",
     items: [
       {
-        name: "Vercel",
-        description: "Deploys this site. Zero-config Next.js hosting with edge functions.",
-        url: "https://vercel.com",
-      },
-      {
-        name: "Bun SQLite KV",
-        description: "Local SQLite-backed key-value store via bun:sqlite. Persists badges, activity history, and cache across restarts.",
-        url: "https://bun.sh/docs/api/sqlite",
-        slug: "sqlite",
-      },
-      {
-        name: "Cloudflare",
-        description: "DNS, CDN, and proxy for abyn.xyz.",
+        name: "Cloudflare Workers",
+        description: "Runs this site, with D1 for app data and R2 for uploaded media.",
         url: "https://cloudflare.com",
       },
     ],
@@ -99,7 +88,7 @@ export const uses: UsesCategory[] = [
     items: [
       {
         name: "Last.fm",
-        description: "Tracks every song I listen to. Powers the /music page.",
+        description: "Provides listening history for the site's music API.",
         url: "https://last.fm",
         note: "daily",
         slug: "lastdotfm",

@@ -49,7 +49,7 @@ const ErrorPage: NextPage = () => {
         </div>
 
         <p className="mt-8 font-mono text-[10px] uppercase tracking-widest text-[var(--text-secondary)]">
-          abyn.xyz · {new Date().getFullYear()}
+          diri.pp.ua · {new Date().getFullYear()}
         </p>
       </motion.div>
     </main>

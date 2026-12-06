@@ -38,7 +38,7 @@ async function getCsrfSecret(): Promise<string> {
     return secret;
   }
 
-  // Check SQLite KV
+  // Check D1-backed KV
   const dbSecret = await kv.get<string>("auth:csrf_secret");
   if (dbSecret) {
     csrfSecret = dbSecret;
@@ -46,7 +46,7 @@ async function getCsrfSecret(): Promise<string> {
   }
 
   // Generate random secret and save it
-  const newSecret = Math.random().toString(36).substring(2) + Math.random().toString(36).substring(2);
+  const newSecret = `${crypto.randomUUID()}${crypto.randomUUID()}`;
   await kv.set("auth:csrf_secret", newSecret);
   csrfSecret = newSecret;
   return newSecret;
@@ -159,19 +159,48 @@ export async function destroyVisitorSession(req: NextApiRequest, res: NextApiRes
 }
 
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-   CSRF PROTECTION (Bun.CSRF)
+   CSRF PROTECTION
    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
 
-export async function generateCsrfToken(req: NextApiRequest): Promise<string> {
+const csrfEncoder = new TextEncoder();
+
+function encodeBase64Url(value: Uint8Array): string {
+  let binary = "";
+  for (const byte of value) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function decodeBase64Url(value: string): ArrayBuffer {
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4));
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0)).buffer as ArrayBuffer;
+}
+
+async function getCsrfKey(): Promise<CryptoKey> {
   const secret = await getCsrfSecret();
+  return crypto.subtle.importKey(
+    "raw",
+    csrfEncoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"]
+  );
+}
 
-  if (typeof Bun !== "undefined" && Bun.CSRF) {
-    return Bun.CSRF.generate(secret, {} as any);
-  }
-
-  // Fallback if running on older bun
-  const rawToken = `anonymous:${Date.now()}`;
-  return Buffer.from(rawToken).toString("base64");
+export async function generateCsrfToken(_req: NextApiRequest): Promise<string> {
+  const secret = await getCsrfSecret();
+  const issuedAt = Date.now();
+  const nonce = crypto.randomUUID();
+  const payload = `${issuedAt}:${nonce}`;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    csrfEncoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, csrfEncoder.encode(payload));
+  return encodeBase64Url(csrfEncoder.encode(`${payload}:${encodeBase64Url(new Uint8Array(signature))}`));
 }
 
 export async function verifyCsrfRequest(req: NextApiRequest): Promise<boolean> {
@@ -181,23 +210,28 @@ export async function verifyCsrfRequest(req: NextApiRequest): Promise<boolean> {
   }
 
   const token = req.headers["x-csrf-token"] as string;
-  if (!token) return false;
-
-  const secret = await getCsrfSecret();
+  if (!token || token.length > 512) return false;
 
   try {
-    if (typeof Bun !== "undefined" && Bun.CSRF) {
-      return Bun.CSRF.verify(token, { secret } as any);
-    }
+    const [issuedAtRaw, nonce, signatureRaw, extra] = new TextDecoder()
+      .decode(decodeBase64Url(token))
+      .split(":");
+    const issuedAt = Number(issuedAtRaw);
+    if (
+      extra !== undefined ||
+      !Number.isSafeInteger(issuedAt) ||
+      !nonce ||
+      !signatureRaw ||
+      issuedAt > Date.now() + 60_000 ||
+      Date.now() - issuedAt >= 24 * 60 * 60 * 1000
+    ) return false;
 
-    // Fallback verification
-    const decoded = Buffer.from(token, "base64").toString("ascii");
-    const [tokenSessionId, timestampStr] = decoded.split(":");
-    const timestamp = parseInt(timestampStr, 10);
-    
-    // Check if token is under 24 hours old
-    const isNotExpired = Date.now() - timestamp < 1000 * 60 * 60 * 24;
-    return isNotExpired;
+    return crypto.subtle.verify(
+      "HMAC",
+      await getCsrfKey(),
+      decodeBase64Url(signatureRaw),
+      csrfEncoder.encode(`${issuedAtRaw}:${nonce}`)
+    );
   } catch {
     return false;
   }

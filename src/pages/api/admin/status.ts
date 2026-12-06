@@ -1,7 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getAdminSession } from "../../../lib/auth";
 import { kv } from "../../../lib/kv";
-import { isS3Enabled, getS3Client } from "../../../lib/s3";
+import { getCloudflareBindings } from "../../../lib/cloudflare";
 
 // Helper to run a fetch with a timeout
 async function fetchWithTimeout(url: string, options: RequestInit = {}, timeout = 4000): Promise<Response> {
@@ -39,44 +39,37 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     (async () => {
       const start = Date.now();
       try {
-        await kv.set("health_check_key", "ok");
-        const val = await kv.get("health_check_key");
+        const key = `health_check:${crypto.randomUUID()}`;
+        await kv.set(key, "ok", { ex: 60 });
+        const val = await kv.get(key);
+        await kv.del(key);
         if (val === "ok") {
-          status.database = { status: "online", latency: Date.now() - start, details: "SQLite DB writable" };
+          status.database = { status: "online", latency: Date.now() - start, details: "D1 database writable" };
         } else {
-          status.database = { status: "warning", details: "SQLite DB read mismatch" };
+          status.database = { status: "warning", details: "D1 database read mismatch" };
         }
       } catch (err: any) {
-        status.database = { status: "offline", details: err.message || "SQLite connection failed" };
+        status.database = { status: "offline", details: err.message || "D1 connection failed" };
       }
     })(),
 
-    // S3 Cloud Storage Check
+    // R2 Cloud Storage Check
     (async () => {
       const start = Date.now();
-      if (!isS3Enabled()) {
-        status.s3 = { status: "disabled", details: "Credentials not configured in .env" };
-        return;
-      }
-
+      const key = `health-check/${crypto.randomUUID()}.txt`;
       try {
-        const s3 = getS3Client();
-        // Check if we can instantiate and list
-        const fileRef = s3.file("blog/health.txt");
-        const { write } = require("bun");
-        await write(fileRef, "ok");
-        const text = await fileRef.text();
+        const { MEDIA } = await getCloudflareBindings();
+        await MEDIA.put(key, "ok", { httpMetadata: { contentType: "text/plain" } });
+        const object = await MEDIA.get(key);
+        const text = object ? new TextDecoder().decode(await object.arrayBuffer()) : "";
+        await MEDIA.delete(key);
         if (text === "ok") {
-          status.s3 = { status: "online", latency: Date.now() - start, details: "S3-compatible R2 Bucket writable" };
+          status.r2 = { status: "online", latency: Date.now() - start, details: "R2 bucket writable" };
         } else {
-          status.s3 = { status: "warning", details: "R2 Bucket write/read verification mismatch" };
+          status.r2 = { status: "warning", details: "R2 bucket read mismatch" };
         }
       } catch (err: any) {
-        let details = err.message || "Failed S3 write test";
-        if (details.includes("Unauthorized") || details.includes("401") || details.includes("bucket cannot be viewed") || details.includes("S3Error")) {
-          details = "Unauthorized (401). Ensure S3_ENDPOINT is your Cloudflare R2 API URL, not your public custom domain (s3.abyn.xyz).";
-        }
-        status.s3 = { status: "offline", details };
+        status.r2 = { status: "offline", details: err.message || "R2 bucket check failed" };
       }
     })(),
 
@@ -149,30 +142,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
     })(),
 
-    // Paxsenix (Audio Extractor) Check
-    (async () => {
-      const start = Date.now();
-      const apiKey = process.env.PAXSENIX_API_KEY;
-      if (!apiKey) {
-        status.paxsenix = { status: "disabled", details: "PAXSENIX_API_KEY missing in .env" };
-        return;
-      }
-      try {
-        // Try requesting a public/ping endpoint or resolve track (we can do a HEAD request or ping)
-        const response = await fetchWithTimeout("https://api.paxsenix.org/tools/idonthavespotify?url=https://open.spotify.com/track/4PTG3Z6ehGkBF3zI7Y1rqy", {
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-          }
-        });
-        if (response.ok) {
-          status.paxsenix = { status: "online", latency: Date.now() - start, details: "Paxsenix Resolver online" };
-        } else {
-          status.paxsenix = { status: "warning", details: `Paxsenix endpoint (/tools/idonthavespotify) returned HTTP ${response.status}` };
-        }
-      } catch (err: any) {
-        status.paxsenix = { status: "offline", details: "Paxsenix API connection timeout" };
-      }
-    })()
   ];
 
   try {

@@ -11,8 +11,6 @@ interface GuestbookEntry {
   likes?: string[];
 }
 
-const TURNSTILE_SECRET_DEFAULT = "1x0000000000000000000000000000000AA";
-
 function sanitize(str: string): string {
   if (typeof str !== "string") return "";
   return str
@@ -99,7 +97,11 @@ export default async function handler(
     }
 
     // Verify Cloudflare Turnstile Token
-    const turnstileSecret = process.env.TURNSTILE_SECRET_KEY || TURNSTILE_SECRET_DEFAULT;
+    const turnstileSecret = await getSecret("TURNSTILE_SECRET_KEY");
+    if (!turnstileSecret) {
+      console.error("Guestbook posting is unavailable because Turnstile is not configured.");
+      return res.status(503).json({ success: false, error: "Guestbook posting is not configured" });
+    }
 
     try {
       const verifyRes = await fetch(

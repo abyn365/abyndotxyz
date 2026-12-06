@@ -16,26 +16,26 @@
   /* Light theme */
   --click-spark-color: #0f0f12;
 
-  --bg-primary: #f7f7f5;
-  --bg-secondary: #ececea;
+  --bg-primary: #f5f4f0;
+  --bg-secondary: #eae8e2;
 
-  --text-primary: #111111;
-  --text-secondary: #525252;
+  --text-primary: #181a1b;
+  --text-secondary: #5b6062;
 
-  --border-color: rgba(17, 17, 17, 0.16);
+  --border-color: rgba(24, 26, 27, 0.12);
 
-  --card-bg: rgba(255, 255, 253, 0.98);
-  --card-border: rgba(17, 17, 17, 0.14);
+  --card-bg: #fffefa;
+  --card-border: rgba(24, 26, 27, 0.12);
 
-  --card-bg-mix: rgba(255, 255, 255, 0.95);
-  --social-bg-mix: rgba(248, 248, 250, 0.92);
+  --card-bg-mix: #eeece5;
+  --social-bg-mix: #f1efe9;
 
-  --accent: #1f1f1f;
+  --accent: #176b8a;
   --accent-text: #ffffff;
-  --accent-glow: rgba(31, 31, 31, 0.12);
-  --accent-bar: rgba(31, 31, 31, 0.16);
+  --accent-glow: rgba(23, 107, 138, 0.12);
+  --accent-bar: rgba(23, 107, 138, 0.16);
 
-  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 8px 24px rgba(0, 0, 0, 0.04);
+  --card-shadow: 0 8px 28px rgba(20, 23, 24, 0.06);
 
   --status-online: #16a34a;
   --status-idle: #d97706;
@@ -57,30 +57,29 @@
 }
 
 .dark {
-  /* ── Elegant pure dark ── */
-
+  color-scheme: dark;
   --click-spark-color: #f5f5f5;
 
-  --bg-primary: #050505;
-  --bg-secondary: #0b0b0b;
+  --bg-primary: #101112;
+  --bg-secondary: #1c1e20;
 
-  --text-primary: #f5f5f5;
-  --text-secondary: #a1a1aa;
+  --text-primary: #f3f2ee;
+  --text-secondary: #b7bbbd;
 
-  --border-color: rgba(255, 255, 255, 0.08);
+  --border-color: rgba(243, 242, 238, 0.12);
 
-  --card-bg: rgba(10, 10, 10, 0.96);
-  --card-border: rgba(255, 255, 255, 0.06);
+  --card-bg: #191b1d;
+  --card-border: rgba(243, 242, 238, 0.12);
 
-  --card-bg-mix: rgba(255, 255, 255, 0.02);
-  --social-bg-mix: rgba(255, 255, 255, 0.03);
+  --card-bg-mix: #202526;
+  --social-bg-mix: #1c2021;
 
-  --accent: #ededed;
-  --accent-text: #050505;
-  --accent-glow: rgba(237, 237, 237, 0.12);
-  --accent-bar: rgba(237, 237, 237, 0.16);
+  --accent: #78c4dc;
+  --accent-text: #10232a;
+  --accent-glow: rgba(120, 196, 220, 0.14);
+  --accent-bar: rgba(120, 196, 220, 0.18);
 
-  --card-shadow: 0 1px 1px rgba(0, 0, 0, 0.9), 0 12px 40px rgba(0, 0, 0, 0.45);
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
 
   --status-online: #4ade80;
   --status-idle: #fb923c;
@@ -97,9 +96,7 @@
 
 /* Smooth music accent transitions — applied via JS */
 html {
-  transition:
-    --music-accent 600ms ease,
-    --music-accent-secondary 600ms ease,
+  transition: --music-accent 600ms ease, --music-accent-secondary 600ms ease,
     --music-glow 600ms ease;
 }
 
@@ -121,6 +118,23 @@ html {
     touch-action: manipulation;
     overscroll-behavior-y: none;
   }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.035em;
+  }
+
+  a[href],
+  button:not(:disabled),
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
 }
 
 body {
@@ -129,6 +143,59 @@ body {
   scrollbar-color: color-mix(in srgb, var(--text-primary) 32%, transparent)
     transparent;
   scrollbar-width: thin;
+}
+
+.interactive-background {
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.interactive-background__profile {
+  position: absolute;
+  inset: -2rem;
+  background-position: center;
+  background-size: cover;
+  filter: blur(2rem) saturate(0.65);
+  opacity: 0.08;
+}
+
+.interactive-background__profile[data-source="nameplate"] {
+  inset: 8vh 0 auto;
+  height: min(24rem, 55vh);
+  background-repeat: no-repeat;
+  background-size: min(80vw, 48rem) auto;
+  opacity: 0.14;
+}
+
+.interactive-background__glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: min(34rem, 100vw);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--profile-accent, var(--accent)) 14%, transparent),
+    transparent 70%
+  );
+  opacity: 0;
+  transform: translate(var(--pointer-x, -100vw), var(--pointer-y, -100vh))
+    translate(-50%, -50%);
+  transition: opacity 240ms ease, transform 160ms ease-out;
+}
+
+.interactive-background__glow[data-active="true"] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .interactive-background {
+    display: none;
+  }
 }
 
 ::-webkit-scrollbar {
@@ -202,13 +269,23 @@ click-spark {
 }
 
 @keyframes disk-spin {
-  from { transform: rotate(0deg); }
-  to   { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .animate-fadeIn {
@@ -239,16 +316,7 @@ click-spark {
 
   background: var(--card-bg);
   border-color: var(--card-border);
-  box-shadow: var(--card-shadow);
-
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
-/* Glass effect for cards using inline styles */
-[style*="var(--card-bg)"] {
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  box-shadow: none;
 }
 
 .bento-card::before {
@@ -270,13 +338,7 @@ click-spark {
 }
 
 .bento-card:hover {
-  transform: translateY(-1px);
-
-  background: color-mix(in srgb, var(--card-bg) 96%, white);
-
-  border-color: color-mix(in srgb, var(--accent) 22%, var(--card-border));
-
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 16px 48px rgba(0, 0, 0, 0.28);
+  border-color: color-mix(in srgb, var(--text-primary) 24%, var(--card-border));
 }
 
 .bento-card:hover::before {
@@ -324,10 +386,8 @@ click-spark {
 }
 
 @media (max-width: 640px) {
-  .bento-card,
-  [style*="var(--card-bg)"] {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
+  .bento-card {
+    padding: 1rem;
   }
 }
 
@@ -348,8 +408,20 @@ click-spark {
 
 /* Linear fade mask for synchronized lyrics area */
 .mask-linear-fade {
-  mask-image: linear-gradient(to bottom, transparent 0%, black 8%, black 90%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 8%, black 90%, transparent 100%);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    black 8%,
+    black 90%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    black 8%,
+    black 90%,
+    transparent 100%
+  );
 }
 
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -360,13 +432,23 @@ html.has-entered .first-load-overlay {
 }
 
 @keyframes float-slow {
-  0%, 100% { transform: translateY(0px) scale(1); }
-  50% { transform: translateY(-15px) scale(1.03); }
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-15px) scale(1.03);
+  }
 }
 
 @keyframes float-slower {
-  0%, 100% { transform: translateY(0px) scale(1); }
-  50% { transform: translateY(15px) scale(0.97); }
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(15px) scale(0.97);
+  }
 }
 
 .animate-float-slow {
@@ -382,8 +464,7 @@ html.has-entered .first-load-overlay {
    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
 
 .discord-card-shadow {
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4),
-              0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
 }
 
 .discord-accent-status-online {
@@ -420,41 +501,160 @@ html.has-entered .first-load-overlay {
 
 /* Glassmorphism overlays */
 .discord-glass-panel {
-  background-color: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-color: rgba(0, 0, 0, 0.08);
+  background-color: var(--card-bg);
+  border-color: var(--card-border);
+  box-shadow: none;
 }
 
 .dark .discord-glass-panel {
-  background-color: rgba(17, 18, 22, 0.7);
-  border-color: rgba(255, 255, 255, 0.05);
+  background-color: var(--card-bg);
+  border-color: var(--card-border);
 }
 
 .discord-glass-input {
-  background-color: rgba(0, 0, 0, 0.03);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  transition: all 0.2s ease-in-out;
+  background-color: var(--card-bg);
+  border: 1px solid var(--card-border);
+  transition: border-color 0.2s ease-in-out, background-color 0.2s ease-in-out;
 }
 
 .dark .discord-glass-input {
-  background-color: rgba(30, 31, 36, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background-color: var(--card-bg);
+  border: 1px solid var(--card-border);
 }
 
 .discord-glass-input:focus {
-  background-color: rgba(0, 0, 0, 0.05);
-  border-color: rgba(0, 0, 0, 0.15);
-  outline: none;
+  border-color: var(--accent);
 }
 
 .dark .discord-glass-input:focus {
-  background-color: rgba(30, 31, 36, 0.85);
-  border-color: rgba(255, 255, 255, 0.2);
+  border-color: var(--accent);
+}
+
+.site-header {
+  border-color: var(--card-border);
+  background: color-mix(in srgb, var(--bg-primary) 88%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.site-nav-link,
+.site-mobile-link,
+.site-icon-button {
+  color: var(--text-secondary);
+}
+
+.site-nav-link:hover,
+.site-mobile-link:hover,
+.site-icon-button:hover,
+.site-menu-button:hover {
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+}
+
+.site-nav-link.is-active,
+.site-mobile-link.is-active {
+  color: var(--accent);
+}
+
+.site-nav-link.is-active {
+  color: var(--text-primary);
+  box-shadow: inset 0 -1px var(--text-primary);
+}
+
+.profile-shell {
+  border-radius: 1.75rem;
+  box-shadow: var(--card-shadow);
+}
+
+.profile-nameplate {
+  overflow: visible;
+  border: 0;
+  border-bottom: 1px solid var(--card-border);
+  border-radius: 0;
+  background: transparent;
+  padding: 0.75rem 0 1.25rem;
+}
+
+.profile-section-heading {
+  margin-bottom: 0.75rem;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.profile-social-link {
+  min-height: 44px;
+  border-radius: 0.75rem;
+  border-color: var(--card-border);
+  background: color-mix(in srgb, var(--card-bg) 82%, var(--bg-secondary));
+}
+
+.profile-social-link:hover {
+  background: var(--bg-secondary);
+}
+
+.home-tabs {
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--bg-secondary) 74%, var(--card-bg));
+}
+
+.home-panel {
+  border-radius: 1.5rem;
+}
+
+.site-menu-button {
+  border-color: var(--card-border);
+  color: var(--text-primary);
+}
+
+.site-mobile-menu {
+  border-color: var(--card-border);
+  background: var(--bg-primary);
+}
+
+.site-mobile-link {
+  border-color: var(--card-border);
+}
+
+.site-icon-button:active,
+.site-menu-button:active,
+.site-nav-link:active,
+.site-mobile-link:active {
+  transform: translateY(1px);
+}
+
+.skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  transform: translateY(-150%);
+  border-radius: 0.375rem;
+  background: var(--accent);
+  color: var(--accent-text);
+  padding: 0.75rem 1rem;
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+.text-neutral-50,
+.text-neutral-100,
+.text-neutral-200 {
+  color: var(--text-primary);
+}
+
+.text-neutral-300,
+.text-neutral-400,
+.text-neutral-500 {
+  color: var(--text-secondary);
 }
 
 /* Override prose styles to render images/SVGs inline like GitHub GFM */
-.prose img, .prose svg {
+.prose img,
+.prose svg {
   display: inline-block !important;
   margin: 0.25rem 0.125rem !important;
   vertical-align: middle;
@@ -586,30 +786,29 @@ pre[class*="language-"] {
 }
 
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-   MUSIC PLAYER — Bottom clearance
-   When a track is loaded, body gains .has-player.
-   Every <main> gets extra padding so content is
-   never hidden behind the fixed player bar.
-   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
-
-body.has-player footer {
-  margin-top: 7rem; /* 112px — pushes content above the footer to clear the player */
-  transition: margin-top 300ms ease;
-}
-
-/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    BIO CURSOR — Typing cursor blink
    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
 
 @keyframes bio-cursor-blink {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
 }
 
 @keyframes bio-cursor-fade {
-  0%   { opacity: 1; }
-  80%  { opacity: 1; }
-  100% { opacity: 0; }
+  0% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 .bio-cursor {
@@ -619,9 +818,7 @@ body.has-player footer {
   background: currentColor;
   margin-left: 1px;
   vertical-align: middle;
-  animation:
-    bio-cursor-blink 0.75s step-end 4,
-    bio-cursor-fade  3s ease forwards;
+  animation: bio-cursor-blink 0.75s step-end 4, bio-cursor-fade 3s ease forwards;
 }
 
 .bio-cursor-infinite {
@@ -662,22 +859,24 @@ html.custom-cursor-active a {
 
 /* Subtle Interactive Card Hover & Lift */
 .card-hover-lift {
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease;
+  transition: border-color 0.2s ease;
 }
 
 .card-hover-lift:hover {
-  transform: translateY(-3px) scale(1.008);
-  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.12);
-}
-
-.dark .card-hover-lift:hover {
-  box-shadow: 0 14px 35px -10px rgba(0, 0, 0, 0.5), 0 0 20px -5px rgba(255, 255, 255, 0.05);
+  border-color: color-mix(in srgb, var(--text-primary) 24%, var(--card-border));
 }
 
 /* Glow Accent Pulse */
 @keyframes subtle-glow-pulse {
-  0%, 100% { opacity: 0.4; transform: scale(1); }
-  50% { opacity: 0.8; transform: scale(1.05); }
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.8;
+    transform: scale(1.05);
+  }
 }
 
 .glow-pulse {

@@ -21,7 +21,7 @@ class MyDocument extends Document {
 
   render() {
     return (
-      <Html lang="en">
+      <Html lang="en" className="dark">
         <Head>
           <link rel="apple-touch-icon" sizes="180x180" href="/apple-icon.png" />
           <link rel="icon" type="image/svg+xml" href="/icon0.svg" />

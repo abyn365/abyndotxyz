@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import Script from "next/script";
+import type { GetServerSideProps } from "next";
 import { useRouter } from "next/router";
 import { motion } from "framer-motion";
 import {
@@ -147,6 +148,9 @@ export default function BlogPostPage({
 
 
   useEffect(() => {
+    const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+    if (!siteKey) return;
+
     let checkInterval: NodeJS.Timeout;
 
     const initVisitorWidget = () => {
@@ -155,9 +159,7 @@ export default function BlogPostPage({
         try {
           visitorTurnstileContainerRef.current.innerHTML = "";
           win.turnstile.render(visitorTurnstileContainerRef.current, {
-            sitekey:
-              process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ||
-              "0x4AAAAAADv9KsIrMSbSARa-",
+            sitekey: siteKey,
             callback: (token: string) => {
               setVisitorTurnstileToken(token);
             },
@@ -470,7 +472,7 @@ export default function BlogPostPage({
         <meta property="og:description" content={post.description} />
         <meta
           property="og:image"
-          content={`https://abyn.xyz/api/og/${post.slug}`}
+          content={`https://diri.pp.ua/api/og/${post.slug}`}
         />
         <meta property="og:type" content="article" />
         <meta name="twitter:card" content="summary_large_image" />
@@ -629,7 +631,7 @@ export default function BlogPostPage({
               {/* Social Share Buttons */}
               <div className="flex gap-2">
                 <a
-                  href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(post.title)}&url=${encodeURIComponent(`https://abyn.xyz/blog/${post.slug}`)}`}
+                  href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(post.title)}&url=${encodeURIComponent(`https://diri.pp.ua/blog/${post.slug}`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--card-bg-mix)] hover:text-[var(--text-primary)] transition-all flex items-center gap-1.5"
@@ -637,7 +639,7 @@ export default function BlogPostPage({
                   Twitter
                 </a>
                 <a
-                  href={`https://t.me/share/url?url=${encodeURIComponent(`https://abyn.xyz/blog/${post.slug}`)}&text=${encodeURIComponent(post.title)}`}
+                  href={`https://t.me/share/url?url=${encodeURIComponent(`https://diri.pp.ua/blog/${post.slug}`)}&text=${encodeURIComponent(post.title)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--card-bg-mix)] hover:text-[var(--text-primary)] transition-all flex items-center gap-1.5"
@@ -714,7 +716,7 @@ export default function BlogPostPage({
                             placeholder="Username"
                             value={visitorUsername}
                             onChange={(e) => setVisitorUsername(e.target.value)}
-                            className="w-full rounded border border-[var(--card-border)] bg-black/10 px-2 py-1 text-xs text-[var(--text-primary)] focus:outline-none"
+                            className="min-h-11 w-full rounded border border-[var(--card-border)] bg-black/10 px-2.5 py-2 text-sm text-[var(--text-primary)] focus:outline-none"
                           />
                           <input
                             type="password"
@@ -722,9 +724,14 @@ export default function BlogPostPage({
                             placeholder="Password"
                             value={visitorPassword}
                             onChange={(e) => setVisitorPassword(e.target.value)}
-                            className="w-full rounded border border-[var(--card-border)] bg-black/10 px-2 py-1 text-xs text-[var(--text-primary)] focus:outline-none"
+                            className="min-h-11 w-full rounded border border-[var(--card-border)] bg-black/10 px-2.5 py-2 text-sm text-[var(--text-primary)] focus:outline-none"
                           />
 
+                          {!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && (
+                            <p role="status" className="text-xs text-[var(--text-error)]">
+                              Verification is currently unavailable.
+                            </p>
+                          )}
                           <div className="flex justify-center py-1">
                             <div
                               ref={visitorTurnstileContainerRef}
@@ -740,7 +747,7 @@ export default function BlogPostPage({
                           <button
                             type="submit"
                             disabled={authActionLoading}
-                            className="w-full rounded bg-[var(--accent)] py-1.5 text-[9px] font-bold uppercase text-[var(--accent-text)] transition-colors hover:opacity-90"
+                            className="min-h-11 w-full rounded bg-[var(--accent)] px-3 text-xs font-bold uppercase text-[var(--accent-text)] transition-colors hover:opacity-90"
                           >
                             {authActionLoading
                               ? "..."
@@ -1003,43 +1010,30 @@ function getHeaders(content: string): HeaderItem[] {
   return headers;
 }
 
-export const getStaticPaths = async () => {
-  const { getPosts } = require("../../lib/blog");
-  const posts = await getPosts();
-  const paths = posts.map((post: any) => ({
-    params: { slug: post.slug },
-  }));
-  return {
-    paths,
-    fallback: "blocking",
-  };
-};
-
-export const getStaticProps = async ({ params }: any) => {
+export const getServerSideProps: GetServerSideProps = async ({ params }) => {
   const { getPostBySlug, getLikes, getComments } = require("../../lib/blog");
+  const slug = String(params?.slug || "");
   try {
-    const post = await getPostBySlug(params.slug);
+    const post = await getPostBySlug(slug);
     if (!post || !post.published) {
       return {
         notFound: true,
       };
     }
-    const likes = await getLikes(params.slug);
-    const comments = await getComments(params.slug);
+    const likes = await getLikes(slug);
+    const comments = await getComments(slug);
     return {
       props: {
         post,
         likes,
         comments: comments.sort((a: any, b: any) => a.createdAt - b.createdAt),
       },
-      revalidate: 60,
     };
   } catch (err) {
     return {
       props: {
         error: "Failed to load blog post",
       },
-      revalidate: 60,
     };
   }
 };

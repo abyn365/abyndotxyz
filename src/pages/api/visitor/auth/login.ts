@@ -1,6 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { kv } from "../../../../lib/kv";
 import { createVisitorSession, verifyCsrfRequest } from "../../../../lib/auth";
+import { verifyPassword } from "../../../../lib/password";
+import { getSecret } from "../../../../lib/secrets";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -19,11 +21,21 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ success: false, error: "Username and password are required" });
   }
 
-  const rawIp = (req.headers["x-forwarded-for"] as string) || (req.headers["x-real-ip"] as string) || req.socket.remoteAddress || "Unknown IP";
+  const rawIp =
+    (req.headers["cf-connecting-ip"] as string) ||
+    (req.headers["x-forwarded-for"] as string) ||
+    (req.headers["x-real-ip"] as string) ||
+    req.socket?.remoteAddress ||
+    "Unknown IP";
   const ip = rawIp.split(",")[0].trim();
 
-  // 1.5 Verify Cloudflare Turnstile Token
-  const turnstileSecret = process.env.TURNSTILE_SECRET_KEY || "1x0000000000000000000000000000000AA";
+  const turnstileSecret = await getSecret("TURNSTILE_SECRET_KEY");
+  if (!turnstileSecret) {
+    console.error("Visitor login is unavailable because Turnstile is not configured.");
+    return res.status(503).json({ success: false, error: "Visitor login is not configured" });
+  }
+
+  // Verify Cloudflare Turnstile Token.
   try {
     const verifyRes = await fetch(
       "https://challenges.cloudflare.com/turnstile/v0/siteverify",
@@ -80,12 +92,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     // 3. Verify password
-    let isValid = false;
-    if (typeof Bun !== "undefined" && Bun.password) {
-      isValid = await Bun.password.verify(password, user.hash);
-    } else {
-      isValid = password === user.hash;
-    }
+    const isValid = await verifyPassword(password, user.hash);
 
     if (!isValid) {
       await handleLoginFailure();

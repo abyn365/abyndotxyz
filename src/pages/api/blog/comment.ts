@@ -71,7 +71,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       // Send Discord Webhook notification
       try {
         const { sendDiscordWebhook } = await import("../../../lib/discord");
-        const siteUrl = process.env.SITE_URL || "https://abyn.xyz";
+        const siteUrl = process.env.SITE_URL || "https://diri.pp.ua";
         await sendDiscordWebhook({
           title: "💬 New Blog Comment",
           color: 63347, // #00F773

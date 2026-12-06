@@ -15,13 +15,6 @@ const NOTE_LABEL: Record<string, string> = {
   body:    "body",
 };
 
-const NOTE_COLORS: Record<string, { bg: string; text: string; border: string }> = {
-  primary: { bg: "rgba(99,102,241,0.12)", text: "#818cf8", border: "rgba(99,102,241,0.3)" },
-  daily:   { bg: "rgba(34,197,94,0.1)",  text: "#4ade80", border: "rgba(34,197,94,0.25)" },
-  display: { bg: "rgba(251,191,36,0.1)", text: "#fbbf24", border: "rgba(251,191,36,0.3)" },
-  body:    { bg: "rgba(244,114,182,0.1)", text: "#f472b6", border: "rgba(244,114,182,0.3)" },
-};
-
 // ─── Simple Icons CDN helper ─────────────────────────────────────────────────
 function getIconUrl(name: string, slug?: string, isDark?: boolean): string {
   const hex = isDark ? "ededed" : "111111";
@@ -40,7 +33,6 @@ function ToolCard({
   const { theme } = useTheme();
   const isDark = theme === "dark";
   const [iconError, setIconError] = useState(false);
-  const noteStyle = item.note ? NOTE_COLORS[item.note] : undefined;
 
   const card = (
     <motion.div
@@ -55,25 +47,6 @@ function ToolCard({
         boxShadow: "var(--card-shadow)",
         transformStyle: "preserve-3d",
         willChange: "transform",
-      }}
-      onMouseMove={(e) => {
-        const card = e.currentTarget;
-        const rect = card.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const y = e.clientY - rect.top;
-        const rotateX = ((y / rect.height) - 0.5) * -5;
-        const rotateY = ((x / rect.width) - 0.5) * 5;
-        card.style.transform = `perspective(800px) rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
-        card.style.boxShadow = "var(--card-shadow), 0 12px 32px var(--accent-glow)";
-      }}
-      onMouseLeave={(e) => {
-        const card = e.currentTarget;
-        card.style.transform = "perspective(800px) rotateX(0deg) rotateY(0deg)";
-        card.style.transition = "transform 400ms cubic-bezier(0.25, 0.8, 0.25, 1), box-shadow 400ms ease";
-        card.style.boxShadow = "var(--card-shadow)";
-      }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.transition = "transform 80ms ease-out, box-shadow 80ms ease-out";
       }}
     >
       {/* Top row: icon + note badge */}
@@ -91,6 +64,8 @@ function ToolCard({
             <img
               src={getIconUrl(item.name, item.slug, isDark)}
               alt={item.name}
+              width={20}
+              height={20}
               className="h-5 w-5 object-contain"
               onError={() => setIconError(true)}
             />
@@ -105,14 +80,9 @@ function ToolCard({
         </div>
 
         {/* Note badge */}
-        {item.note && noteStyle && (
+        {item.note && (
           <span
-            className="rounded-full border px-2 py-0.5 font-mono text-[9px] uppercase tracking-widest"
-            style={{
-              background: noteStyle.bg,
-              color: noteStyle.text,
-              borderColor: noteStyle.border,
-            }}
+            className="rounded-md border border-[var(--card-border)] bg-[var(--bg-secondary)] px-2 py-1 font-mono text-[9px] uppercase tracking-widest text-[var(--text-secondary)]"
           >
             {NOTE_LABEL[item.note] ?? item.note}
           </span>
@@ -169,9 +139,9 @@ export default function UsesPage() {
   return (
     <>
       <NextSeo
-        title="uses — abyn"
+        title="Uses | Abyan"
         description="The stack, tools, and services I use day-to-day."
-        canonical="https://abyn.xyz/uses"
+        canonical="https://diri.pp.ua/uses"
       />
 
       <main className="mx-auto w-full max-w-4xl px-4 py-10 sm:px-6 lg:px-8 lg:py-16">
@@ -182,19 +152,9 @@ export default function UsesPage() {
           transition={{ duration: 0.35 }}
           className="mb-10"
         >
-          <p className="mb-2 font-mono text-[10px] uppercase tracking-widest text-[var(--text-secondary)]">
-            04 — Setup
-          </p>
           <h1 className="font-display text-4xl font-bold tracking-tight text-[var(--text-primary)] sm:text-5xl">
             Uses
           </h1>
-          {/* Animated gradient underline */}
-          <div
-            className="mt-2 h-px w-16"
-            style={{
-              background: "linear-gradient(90deg, var(--accent), transparent)",
-            }}
-          />
           <p className="mt-4 max-w-xl text-sm leading-7 text-[var(--text-secondary)]">
             The stack, tools, and services I reach for when building things.
             Updated whenever something changes.
@@ -215,7 +175,8 @@ export default function UsesPage() {
               <button
                 key={cat}
                 onClick={() => setActiveCategory(cat)}
-                className="flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all duration-200"
+                className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border px-3.5 text-xs font-medium transition-colors duration-200"
+                aria-pressed={isActive}
                 style={{
                   background: isActive ? "var(--accent)" : "transparent",
                   borderColor: isActive ? "var(--accent)" : "var(--card-border)",

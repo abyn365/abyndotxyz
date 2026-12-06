@@ -161,8 +161,8 @@ export async function sendDiscordWebhook(embed: DiscordEmbed): Promise<void> {
 
   try {
     const payload = {
-      username: "abyn.xyz",
-      avatar_url: "https://abyn.xyz/favicon.ico",
+      username: "diri.pp.ua",
+      avatar_url: "https://diri.pp.ua/favicon.ico",
       embeds: [
         {
           ...embed,

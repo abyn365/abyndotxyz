@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { kv } from "../../../../lib/kv";
 import { createVisitorSession, verifyCsrfRequest } from "../../../../lib/auth";
+import { hashPassword } from "../../../../lib/password";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -59,13 +60,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     // 3. Hash password using Argon2id
-    let passwordHash = "";
-    if (typeof Bun !== "undefined" && Bun.password) {
-      passwordHash = await Bun.password.hash(password, { algorithm: "argon2id" });
-    } else {
-      // Fallback
-      passwordHash = password;
-    }
+    const passwordHash = await hashPassword(password);
 
     // 4. Save to database
     await kv.set(`visitor:user:${cleanUsername}`, {

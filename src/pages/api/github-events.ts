@@ -72,7 +72,7 @@ export default async function handler(
           msg = branch ? `pushed to branch ${branch}` : `updated ${repoName}`;
         }
 
-        // Save into Vercel KV indefinitely (Historical push events never alter retrospectively)
+        // GitHub push events are immutable, so the D1-backed cache does not expire them.
         try {
           await kv.set(kvKey, msg);
         } catch (kvError) {

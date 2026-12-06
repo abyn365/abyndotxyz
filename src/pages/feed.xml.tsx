@@ -16,8 +16,8 @@ export const getServerSideProps: GetServerSideProps = async ({ res }) => {
       (post) => `
     <item>
       <title><![CDATA[${post.title}]]></title>
-      <link>https://abyn.xyz/blog/${post.slug}</link>
-      <guid>https://abyn.xyz/blog/${post.slug}</guid>
+      <link>https://diri.pp.ua/blog/${post.slug}</link>
+      <guid>https://diri.pp.ua/blog/${post.slug}</guid>
       <description><![CDATA[${post.description || ""}]]></description>
       <content:encoded><![CDATA[${parseMarkdown(post.content || "")}]]></content:encoded>
       <pubDate>${new Date(post.createdAt).toUTCString()}</pubDate>
@@ -35,9 +35,9 @@ export const getServerSideProps: GetServerSideProps = async ({ res }) => {
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
   <channel>
     <title>abyn · Blog</title>
-    <link>https://abyn.xyz</link>
+    <link>https://diri.pp.ua</link>
     <description>Thoughts, articles, and guides on programming, web development, and design.</description>
-    <atom:link href="https://abyn.xyz/feed.xml" rel="self" type="application/rss+xml" />
+    <atom:link href="https://diri.pp.ua/feed.xml" rel="self" type="application/rss+xml" />
     ${feedItems}
   </channel>
 </rss>`;

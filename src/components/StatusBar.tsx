@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 
 type DiscordStatus = "online" | "idle" | "dnd" | "offline" | "";
-type NowPlaying = { song: string; artist: string } | null;
 type WeatherInfo = { temp: number } | null;
 type LocationInfo = { city: string; country: string; timezone: string } | null;
 
@@ -24,7 +23,6 @@ export default function StatusBar() {
   const [timezone, setTimezone] = useState("Asia/Jakarta");
   const [location, setLocation] = useState<LocationInfo>(null);
   const [discordStatus, setDiscordStatus] = useState<DiscordStatus>("");
-  const [nowPlaying, setNowPlaying] = useState<NowPlaying>(null);
   const [weather, setWeather] = useState<WeatherInfo>(null);
 
   // Clock — updates every second using the resolved timezone
@@ -92,9 +90,6 @@ export default function StatusBar() {
         if (!json.success) return;
         const d = json.data;
         setDiscordStatus(d.discord_status ?? "offline");
-        setNowPlaying(
-          d.spotify ? { song: d.spotify.song, artist: d.spotify.artist } : null
-        );
       } catch {}
     };
     fetchPresence();
@@ -144,28 +139,6 @@ export default function StatusBar() {
             {weather && <> · {weather.temp}°C</>}
           </span>
 
-          {/* Now playing */}
-          {nowPlaying && (
-            <>
-              <span
-                className="hidden h-3 w-px shrink-0 sm:block"
-                style={{ background: "var(--card-border)" }}
-              />
-              <span className="hidden min-w-0 items-center gap-1.5 sm:flex">
-                <span
-                  className="shrink-0 text-[10px]"
-                  style={{ color: "var(--accent)" }}
-                >
-                  ▶
-                </span>
-                <span className="truncate">
-                  {nowPlaying.song}
-                  <span style={{ color: "var(--card-border)" }}> — </span>
-                  {nowPlaying.artist}
-                </span>
-              </span>
-            </>
-          )}
         </div>
       </div>
     </div>

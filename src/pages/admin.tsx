@@ -62,7 +62,7 @@ interface ServiceStatus {
 
 interface SystemStatus {
   database?: ServiceStatus;
-  s3?: ServiceStatus;
+  r2?: ServiceStatus;
   lanyard?: ServiceStatus;
   lastfm?: ServiceStatus;
   spotify?: ServiceStatus;
@@ -219,6 +219,9 @@ export default function AdminDashboard() {
 
   // Initialize Turnstile widget for Admin Login screen
   useEffect(() => {
+    const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+    if (!siteKey) return;
+
     let checkInterval: NodeJS.Timeout;
 
     const initWidget = () => {
@@ -227,9 +230,7 @@ export default function AdminDashboard() {
         try {
           turnstileContainerRef.current.innerHTML = "";
           win.turnstile.render(turnstileContainerRef.current, {
-            sitekey:
-              process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ||
-              "0x4AAAAAADv9KsIrMSbSARa-",
+            sitekey: siteKey,
             callback: (token: string) => {
               setTurnstileToken(token);
             },
@@ -513,10 +514,9 @@ export default function AdminDashboard() {
     setBadgeError("");
     setBadgeSuccess("");
     try {
-      const isS3Configured = status.s3?.status === "online";
+      const isR2Configured = status.r2?.status === "online";
       
-      if (isS3Configured) {
-        // Upload to S3 using the existing /api/blog/upload endpoint
+      if (isR2Configured) {
         const payload = await readFileAsBase64(file);
         const res = await fetch("/api/blog/upload", {
           method: "POST",
@@ -529,9 +529,9 @@ export default function AdminDashboard() {
         const data = await res.json();
         if (data.success && data.url) {
           setBadgeImageUrl(data.url);
-          setBadgeSuccess("Image uploaded to S3 successfully!");
+          setBadgeSuccess("Image uploaded to R2 successfully!");
         } else {
-          setBadgeError(data.error || "Failed to upload image to S3.");
+          setBadgeError(data.error || "Failed to upload image to R2.");
         }
       } else {
         // Fallback: Convert to base64 Data URL and use directly
@@ -928,7 +928,6 @@ export default function AdminDashboard() {
       });
       const data = await res.json();
       if (data.success && data.files) {
-        // Map raw S3 outputs directly into structural object blueprints
         const newRecords: UploadedFileRecord[] = data.files.map((f: any) => ({
           url: f.url,
           name: f.name || f.url.split("/").pop() || "Uploaded File",
@@ -1050,6 +1049,11 @@ export default function AdminDashboard() {
                   />
                 </div>
 
+                {!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && (
+                  <p role="status" className="text-xs text-[var(--text-error)]">
+                    Login verification is currently unavailable.
+                  </p>
+                )}
                 <div className="flex justify-center py-1">
                   <div
                     id="admin-turnstile-container"
@@ -1519,23 +1523,23 @@ export default function AdminDashboard() {
                     <div className="flex items-center justify-between gap-3">
                       <span className="flex items-center gap-2 font-display text-sm font-bold text-[var(--text-primary)]">
                         <Cloud className="h-4 w-4 text-[var(--text-secondary)]" />{" "}
-                        Bun.s3 Cloud storage
+                        R2 cloud storage
                       </span>
                       <span
                         className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${getStatusColor(
-                          status.s3?.status
+                          status.r2?.status
                         )}`}
                       >
-                        {status.s3?.status}
+                        {status.r2?.status}
                       </span>
                     </div>
                     <div className="space-y-1">
                       <p className="overflow-hidden text-ellipsis text-xs text-[var(--text-secondary)]">
-                        {status.s3?.details}
+                        {status.r2?.details}
                       </p>
-                      {status.s3?.latency !== undefined && (
+                      {status.r2?.latency !== undefined && (
                         <p className="font-mono text-[10px] text-green-400">
-                          Response: {status.s3.latency}ms
+                          Response: {status.r2.latency}ms
                         </p>
                       )}
                     </div>
@@ -1653,7 +1657,7 @@ export default function AdminDashboard() {
           {activeTab === "uploader" && (
             <div className="space-y-6">
               <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-                S3 Bucket Asset Upload
+                R2 bucket asset upload
               </h2>
 
               <motion.div
@@ -1709,7 +1713,7 @@ export default function AdminDashboard() {
                       disabled={uploadLoading || uploadFiles.length === 0}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-bold text-[var(--accent-text)] transition-opacity hover:opacity-90 disabled:opacity-50"
                     >
-                      {uploadLoading ? "Uploading to S3..." : "Upload Files"}
+                      {uploadLoading ? "Uploading to R2..." : "Upload files"}
                     </button>
                   </div>
                 </form>
@@ -2446,7 +2450,7 @@ export default function AdminDashboard() {
                         </div>
                       </div>
                       <span className="text-[9px] text-[var(--text-secondary)] block">
-                        Direct links and files are supported. Files will store on S3 if active, otherwise convert to base64 Data URLs.
+                        Direct links and files are supported. Uploaded files use R2 when it is available.
                       </span>
                     </div>
 

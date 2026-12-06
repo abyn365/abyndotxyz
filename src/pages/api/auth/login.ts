@@ -1,7 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from "next";
-import { getSecret, setSecret } from "../../../lib/secrets";
+import { getSecret } from "../../../lib/secrets";
 import { createAdminSession, verifyCsrfRequest } from "../../../lib/auth";
 import { kv } from "../../../lib/kv";
+import { verifyPassword } from "../../../lib/password";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -20,7 +21,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ success: false, error: "Username and password are required" });
   }
 
-  const rawIp = (req.headers["x-forwarded-for"] as string) || (req.headers["x-real-ip"] as string) || req.socket.remoteAddress || "Unknown IP";
+  const rawIp =
+    (req.headers["cf-connecting-ip"] as string) ||
+    (req.headers["x-forwarded-for"] as string) ||
+    (req.headers["x-real-ip"] as string) ||
+    req.socket?.remoteAddress ||
+    "Unknown IP";
   const ip = rawIp.split(",")[0].trim();
 
   const handleLoginFailure = async () => {
@@ -48,8 +54,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
   };
 
-  // 1.5 Verify Cloudflare Turnstile Token to prevent brute-forcing
-  const turnstileSecret = process.env.TURNSTILE_SECRET_KEY || "1x0000000000000000000000000000000AA";
+  const adminUsername = await getSecret("ADMIN_USERNAME");
+  const adminPasswordHash = await getSecret("ADMIN_PASSWORD_HASH");
+  const turnstileSecret = await getSecret("TURNSTILE_SECRET_KEY");
+  if (
+    !adminUsername ||
+    !adminPasswordHash ||
+    !/^(?:\$argon2(?:id|i|d)\$|\$2[aby]\$)/.test(adminPasswordHash) ||
+    !turnstileSecret
+  ) {
+    console.error("Admin login is unavailable because required credentials are not configured.");
+    return res.status(503).json({ success: false, error: "Admin login is not configured" });
+  }
+
+  // Verify Cloudflare Turnstile Token to prevent brute-forcing.
   try {
     const verifyRes = await fetch(
       "https://challenges.cloudflare.com/turnstile/v0/siteverify",
@@ -71,46 +89,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    // 2. Retrieve Admin Credentials (from OS Keychain or env fallback)
-    const adminUsername = (await getSecret("ADMIN_USERNAME")) || "admin";
-    const adminPassword = (await getSecret("ADMIN_PASSWORD")) || "admin123";
-
     if (username !== adminUsername) {
       await handleLoginFailure();
       return res.status(401).json({ success: false, error: "Invalid username or password" });
     }
 
-    // 3. Verify password hash or upgrade plaintext password
-    const isHash =
-      adminPassword.startsWith("$argon2") ||
-      adminPassword.startsWith("$2a$") ||
-      adminPassword.startsWith("$2b$");
-    
-    let isValid = false;
-
-    if (isHash) {
-      if (typeof Bun !== "undefined" && Bun.password) {
-        isValid = await Bun.password.verify(password, adminPassword);
-      } else {
-        // Simple mock/hash comparison fallback if Bun is not available
-        isValid = false;
-      }
-    } else {
-      // Plaintext comparison for local setup/migration
-      isValid = password === adminPassword;
-      
-      // Auto-upgrade plaintext password to Argon2id in OS keychain if correct
-      if (isValid && typeof Bun !== "undefined" && Bun.password) {
-        try {
-          const secureHash = await Bun.password.hash(password, { algorithm: "argon2id" });
-          await setSecret("ADMIN_PASSWORD", secureHash);
-          console.info("[Auth] Successfully upgraded admin password to Argon2id hash in OS keychain");
-        } catch (e) {
-          console.warn("[Auth] Failed to write password hash to OS keychain:", e);
-        }
-      }
-    }
-
+    const isValid = await verifyPassword(password, adminPasswordHash);
     if (!isValid) {
       await handleLoginFailure();
       return res.status(401).json({ success: false, error: "Invalid username or password" });

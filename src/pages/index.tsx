@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Script from "next/script";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   Globe,
   Activity,
@@ -10,9 +10,7 @@ import {
   Laptop,
   MessageSquare,
   Heart,
-  Crown,
   Code,
-  Mail,
 } from "lucide-react";
 import {
   SiSpotify,
@@ -24,11 +22,16 @@ import {
 } from "react-icons/si";
 import { FiInstagram } from "react-icons/fi";
 import { useLanyard } from "../hooks/useLanyard";
-import { useMusicPlayer } from "../components/music/MusicPlayerContext";
-import { useTheme } from "../components/ThemeProvider";
+import useDiscordProfile from "../hooks/useDiscordProfile";
 import { DISCORD_ID, transformPresence } from "../lib/discord";
+import DiscordNameplateAnimation from "../components/DiscordNameplateAnimation";
+import {
+  getDiscordProfileBackgroundColor,
+  getDiscordProfileBannerUrl,
+  getDiscordNameplateAnimationUrl,
+  getDiscordNameplateUrl,
+} from "../lib/discord-profile";
 import TimeWeather from "../components/TimeWeather";
-import VisitorStats from "../components/Misc/VisitorStats.misc";
 import Projects from "../components/Projects";
 import { PageFooter } from "../components/PageFooter";
 import ActivityHistory from "../components/Misc/ActivityHistory";
@@ -43,41 +46,6 @@ interface GuestbookMessage {
   message: string;
   timestamp: number;
   likes?: string[];
-}
-
-// Dustin API Response Types
-interface DiscordBadge {
-  id: string;
-  description: string;
-  icon: string;
-  link?: string;
-}
-
-interface ConnectedAccount {
-  type: string;
-  id: string;
-  name: string;
-  verified: boolean;
-}
-
-interface ProfileData {
-  user: {
-    username: string;
-    global_name: string;
-    avatar: string;
-    banner: string | null;
-    banner_color: string | null;
-    avatar_decoration_data?: any;
-    collectibles?: any;
-    primary_guild?: any;
-    clan?: any;
-  };
-  user_profile: {
-    bio: string;
-    pronouns: string;
-  };
-  connected_accounts: ConnectedAccount[];
-  badges: DiscordBadge[];
 }
 
 /* ─── Age counter ─────────────────────────────────────── */
@@ -102,7 +70,7 @@ function LiveAge() {
       if (ref.current) ref.current.textContent = getAge();
     };
     tick();
-    const id = setInterval(tick, 50);
+    const id = setInterval(tick, 1000);
     return () => clearInterval(id);
   }, []);
   return <span ref={ref} className="font-mono text-xs tabular-nums" />;
@@ -144,12 +112,6 @@ const SOCIAL_LINKS = [
   { label: "Discord", name: "@abynb", url: "/discord", icon: SiDiscord },
   { label: "Instagram", name: "@abyb.1", url: "/instagram", icon: FiInstagram },
   { label: "Pinterest", name: "@abyn6", url: "/pinterest", icon: SiPinterest },
-  {
-    label: "Email",
-    name: "abyn@abyn.xyz",
-    url: "mailto:abyn@abyn.xyz",
-    icon: Mail,
-  },
 ];
 
 // Activity Timer helper inside status tab
@@ -214,6 +176,8 @@ function parseBio(text: string) {
             key={`${idx}-${partIdx}`}
             src={emojiUrl}
             alt={`:${name}:`}
+            width={22}
+            height={22}
             title={`:${name}:`}
             className="mx-0.5 inline-block h-[1.35em] w-[1.35em] align-middle object-contain"
             draggable={false}
@@ -256,8 +220,14 @@ const ROTATING_ROLES = ["Fullstack Dev", "Web & UI Designer", "Music Enthusiast"
 const BIO_TEXT = "";
 
 export default function Home() {
-  const { presence } = useLanyard(DISCORD_ID);
-  const [profileData, setProfileData] = useState<ProfileData | null>(null);
+  const { presence, loading: presenceLoading } = useLanyard(DISCORD_ID);
+  const {
+    data: profileData,
+    error: profileRequestError,
+  } = useDiscordProfile();
+  const profileError = Boolean(profileRequestError);
+  const profileLoading = !profileData && !profileError;
+  const prefersReducedMotion = useReducedMotion();
   const [badges, setBadges] = useState<any[]>([]);
 
   // Fetch web badges on mount
@@ -278,7 +248,6 @@ export default function Home() {
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [selectedGameName, setSelectedGameName] = useState<string | null>(null);
   const [selectedGuildId, setSelectedGuildId] = useState<string | null>(null);
-  const { theme } = useTheme();
 
   // Update activity history when presence changes
   const serializedActivities = JSON.stringify(presence?.activities || []);
@@ -302,6 +271,7 @@ export default function Home() {
   const [guestbookMessage, setGuestbookMessage] = useState("");
   const [messages, setMessages] = useState<GuestbookMessage[]>([]);
   const [messagesLoading, setMessagesLoading] = useState(true);
+  const [messagesError, setMessagesError] = useState(false);
   const [guestbookLoading, setGuestbookLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
@@ -331,16 +301,6 @@ export default function Home() {
   const visitorTurnstileContainerRef = useRef<HTMLDivElement>(null);
   const [visitorTurnstileToken, setVisitorTurnstileToken] = useState("");
 
-  // Fetch Dustin profile data
-  useEffect(() => {
-    fetch(`https://dcdn.dstn.to/profile/${DISCORD_ID}`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (data) setProfileData(data);
-      })
-      .catch((err) => console.error("Error loading Dustin profile:", err));
-  }, []);
-
   // Fetch visitor auth status & guestbook messages
   useEffect(() => {
     // 1. Fetch visitor status
@@ -369,11 +329,14 @@ export default function Home() {
         return res.json();
       })
       .then((data) => {
-        if (data.success) setMessages(data.messages);
+        if (!data.success) throw new Error("Guestbook response was unsuccessful");
+        setMessages(data.messages);
         setMessagesLoading(false);
+        setMessagesError(false);
       })
       .catch((err) => {
         console.error("Error loading guestbook:", err);
+        setMessagesError(true);
         setMessagesLoading(false);
       });
   }, []);
@@ -389,6 +352,9 @@ export default function Home() {
 
   // Initialize Turnstile widget for visitor auth
   useEffect(() => {
+    const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+    if (!siteKey) return;
+
     let checkInterval: NodeJS.Timeout;
 
     const initVisitorWidget = () => {
@@ -397,9 +363,7 @@ export default function Home() {
         try {
           visitorTurnstileContainerRef.current.innerHTML = "";
           win.turnstile.render(visitorTurnstileContainerRef.current, {
-            sitekey:
-              process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ||
-              "0x4AAAAAADv9KsIrMSbSARa-",
+            sitekey: siteKey,
             callback: (token: string) => {
               setVisitorTurnstileToken(token);
             },
@@ -431,6 +395,9 @@ export default function Home() {
 
   // Initialize Turnstile widget
   useEffect(() => {
+    const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+    if (!siteKey) return;
+
     let checkInterval: NodeJS.Timeout;
 
     const initWidget = () => {
@@ -438,9 +405,7 @@ export default function Home() {
       if (win.turnstile && turnstileContainerRef.current) {
         try {
           win.turnstile.render(turnstileContainerRef.current, {
-            sitekey:
-              process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ||
-              "1x00000000000000000000AA",
+            sitekey: siteKey,
             callback: (token: string) => {
               setTurnstileToken(token);
               setErrorMsg("");
@@ -766,14 +731,6 @@ export default function Home() {
     ? `https://cdn.discordapp.com/avatar-decoration-presets/${decoData.asset}.png`
     : null;
 
-  // Nameplate Collectible
-  const nameplateData =
-    profileData?.user?.collectibles?.nameplate ||
-    (presence as any)?.discord_user?.collectibles?.nameplate;
-  const nameplateUrl = nameplateData?.asset
-    ? `https://cdn.discordapp.com/assets/collectibles/${nameplateData.asset}asset.webm`
-    : null;
-
   // Primary Guild / Clan Tag
   const primaryGuild =
     profileData?.user?.primary_guild ||
@@ -805,6 +762,14 @@ export default function Home() {
   const hasTiktokConnection = profileData?.connected_accounts?.some(
     (acc) => acc.type === "tiktok"
   );
+  const nameplate = profileData?.user?.collectibles?.nameplate;
+  const nameplateUrl = getDiscordNameplateUrl(nameplate);
+  const nameplateAnimationUrl = getDiscordNameplateAnimationUrl(nameplate);
+  const previousUsername =
+    profileData?.legacy_username &&
+    profileData.legacy_username !== profileData.user.username
+      ? `Previously @${profileData.legacy_username}`
+      : null;
 
   const displayedSocials = [...SOCIAL_LINKS];
   if (!hasTiktokConnection) {
@@ -817,7 +782,7 @@ export default function Home() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-4 py-8">
+    <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
       {/* Script for CF Turnstile */}
       <Script
         src="https://challenges.cloudflare.com/turnstile/v0/api.js"
@@ -826,28 +791,12 @@ export default function Home() {
 
       {/* ── Discord Profile Card ── */}
       <motion.div
-        className="discord-glass-panel mb-6 flex flex-col overflow-hidden rounded-xl border border-[var(--discord-card-border)] shadow-2xl cursor-default"
+        className="discord-glass-panel profile-shell mb-8 flex flex-col overflow-hidden border border-[var(--discord-card-border)] cursor-default"
         style={{ transformStyle: "preserve-3d", willChange: "transform" }}
-        onMouseMove={(e) => {
-          const card = e.currentTarget;
-          const rect = card.getBoundingClientRect();
-          const x = e.clientX - rect.left;
-          const y = e.clientY - rect.top;
-          const rotateX = ((y / rect.height) - 0.5) * -6;
-          const rotateY = ((x / rect.width) - 0.5) * 6;
-          card.style.transform = `perspective(900px) rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.transform = "perspective(900px) rotateX(0deg) rotateY(0deg)";
-          e.currentTarget.style.transition = "transform 500ms cubic-bezier(0.25, 0.8, 0.25, 1)";
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.transition = "transform 120ms ease-out";
-        }}
       >
         {/* Banner Section */}
         <div
-          className="relative h-32 w-full shrink-0 bg-cover bg-center"
+          className="relative h-36 w-full shrink-0 bg-cover bg-center sm:h-44"
           style={bannerStyle}
         >
           {/* Dark tint overlay */}
@@ -861,6 +810,8 @@ export default function Home() {
                   <img
                     src={`https://cdn.discordapp.com/emojis/${customStatus.emoji.id}.webp${customStatus.emoji.animated ? "?animated=true" : ""}`}
                     alt={customStatus.emoji.name || "status-emoji"}
+                    width={14}
+                    height={14}
                     className="h-3.5 w-3.5 shrink-0 object-contain"
                     draggable={false}
                   />
@@ -875,7 +826,7 @@ export default function Home() {
         </div>
 
         {/* Card Body */}
-        <div className="relative flex flex-col px-4 pb-4 pt-0">
+        <div className="relative flex flex-col px-5 pb-6 pt-0 sm:px-8 sm:pb-8">
           {/* Avatar placement */}
           <div className="relative z-10 -mt-10 mb-3 w-fit">
             <div className="relative h-20 w-20 rounded-full border-4 border-[var(--bg-primary)] bg-neutral-900">
@@ -884,6 +835,8 @@ export default function Home() {
                 <img
                   src={avatarUrl}
                   alt="Avatar"
+                  width={80}
+                  height={80}
                   className="h-full w-full object-cover"
                   draggable={false}
                 />
@@ -895,6 +848,8 @@ export default function Home() {
                 <img
                   src={decoUrl}
                   alt=""
+                  width={96}
+                  height={96}
                   className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[120%] w-[120%] max-w-none pointer-events-none z-20 object-contain"
                   draggable={false}
                 />
@@ -907,24 +862,17 @@ export default function Home() {
           </div>
 
           {/* User Display Name, Guild Tag, and Device line with Nameplate collectible background */}
-          <div className="relative mb-2 flex min-h-[44px] w-full items-center justify-between overflow-hidden rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)]/60 px-3 py-2.5">
-            {/* Thinner Nameplate video banner (Fills only this display name box) */}
-            {nameplateUrl && (
-              <div className="pointer-events-none absolute inset-0 h-full w-full overflow-hidden">
-                <video
-                  src={nameplateUrl}
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
-                  className={`h-full w-full object-cover opacity-45 ${theme === "light" ? "mix-blend-multiply" : "mix-blend-screen"}`}
-                />
-              </div>
+          <div className="profile-nameplate relative mb-2 flex min-h-[44px] w-full items-center justify-between">
+            {nameplateAnimationUrl && (
+              <DiscordNameplateAnimation
+                animationUrl={nameplateAnimationUrl}
+                posterUrl={nameplateUrl}
+                prefersReducedMotion={prefersReducedMotion}
+              />
             )}
-
             <div className="relative z-10 flex flex-col gap-1">
               <div className="flex items-center gap-2">
-                <h1 className="font-display text-lg font-bold leading-none tracking-tight text-[var(--discord-card-text)]">
+                <h1 className="font-display text-4xl font-bold leading-none tracking-tight text-[var(--discord-card-text)] sm:text-5xl">
                   {profileData?.user?.global_name || profileData?.user?.username || "abyn"}
                 </h1>
 
@@ -944,6 +892,8 @@ export default function Home() {
                       <img
                         src={`https://cdn.discordapp.com/clan-badges/${primaryGuild.identity_guild_id}/${primaryGuild.badge}.png`}
                         alt=""
+                        width={12}
+                        height={12}
                         className="h-3 w-3 object-contain"
                       />
                     )}
@@ -951,8 +901,8 @@ export default function Home() {
                   </button>
                 )}
               </div>
-              <div className="text-[10px] font-mono text-[var(--discord-card-secondary)] h-4 flex items-center tracking-wider uppercase font-semibold">
-                {profileData ? (
+              <div className="flex h-6 items-center text-xs text-[var(--discord-card-secondary)]">
+                {!profileLoading ? (
                   <RotatingTypewriter
                     texts={ROTATING_ROLES}
                     speed={60}
@@ -965,10 +915,8 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Device Status icon and gold Owner Crown */}
-            <div className="relative z-10 flex items-center gap-1.5">
+            <div className="relative z-10 flex items-center gap-1.5 pr-2 sm:pr-3">
               {getDeviceIcon()}
-              <Crown className="h-4 w-4 shrink-0 fill-yellow-500/10 text-yellow-500" />
             </div>
           </div>
 
@@ -977,18 +925,18 @@ export default function Home() {
             <div className="flex select-none items-center gap-2 font-mono text-xs">
               <button
                 onClick={handleCopyUsername}
-                className={`outline-none transition-colors duration-150 focus:outline-none ${
+                className={`min-h-11 transition-colors duration-150 ${
                   usernameCopied
                     ? "font-semibold text-green-400"
                     : "text-neutral-400 hover:text-neutral-200"
                 }`}
-                title="Click to copy username"
+                title={previousUsername ?? "Click to copy username"}
               >
                 {usernameCopied
                   ? "Copied username!"
                   : `@${profileData?.user?.username || "abynb"}`}
               </button>
-              {!profileData ? (
+              {profileLoading ? (
                 <span className="inline-block h-3 w-10 animate-pulse rounded bg-white/5" />
               ) : profileData?.user_profile?.pronouns ? (
                 <span className="text-[10px] text-neutral-500">
@@ -998,7 +946,7 @@ export default function Home() {
             </div>
 
             {/* Badges icons */}
-            {!profileData ? (
+            {profileLoading ? (
               <div className="flex items-center gap-1">
                 <div className="h-5 w-5 animate-pulse rounded bg-white/5" />
                 <div className="h-5 w-5 animate-pulse rounded bg-white/5" />
@@ -1015,6 +963,8 @@ export default function Home() {
                     <img
                       src={`https://cdn.discordapp.com/badge-icons/${badge.icon}.png`}
                       alt={badge.description}
+                      width={20}
+                      height={20}
                       className="h-5 w-5 object-contain"
                     />
                   </div>
@@ -1025,21 +975,27 @@ export default function Home() {
 
           {/* ABOUT ME SECTION */}
           <div className="mb-4">
-            <h3 className="mb-2 text-[10px] font-bold uppercase tracking-wider text-[var(--discord-card-secondary)]">
+            <h2 className="profile-section-heading">
               About Me
-            </h3>
+            </h2>
             <div className="rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] p-3 text-xs leading-5 text-[var(--discord-card-text)]">
               {/* Dynamic Discord Profile Endpoint Bio Component */}
-              {!profileData ? (
+              {profileLoading ? (
                 <div className={`mt-0.5 space-y-2 ${BIO_TEXT ? "border-b border-[var(--discord-card-border)] pb-2 mb-2.5" : ""}`}>
                   <div className="h-3 w-full animate-pulse rounded bg-white/5" />
                   <div className="h-3 w-5/6 animate-pulse rounded bg-white/5" />
                 </div>
-              ) : profileData?.user_profile?.bio ? (
+              ) : profileData?.user_profile?.bio || profileData?.user?.bio ? (
                 <div className={`mt-0.5 flex flex-wrap items-center gap-1.5 text-xs ${BIO_TEXT ? "border-b border-[var(--discord-card-border)] pb-2 mb-2.5" : ""}`}>
-                  {parseBio(profileData.user_profile.bio)}
+                  {parseBio(
+                    profileData.user_profile?.bio || profileData.user.bio || ""
+                  )}
                 </div>
-              ) : null}
+              ) : (
+                <p role="status" className="text-[var(--discord-card-secondary)]">
+                  {profileError ? "Profile details are unavailable right now." : "No bio available."}
+                </p>
+              )}
               {BIO_TEXT && (
                 <p className="mt-2 text-xs leading-5">
                   {BIO_TEXT}
@@ -1050,17 +1006,17 @@ export default function Home() {
 
           {/* CONNECTIONS & SOCIALS SECTION (2 Columns: Left Connections, Right Socials) */}
           <div>
-            <h3 className="mb-2 text-[10px] font-bold uppercase tracking-wider text-[var(--discord-card-secondary)]">
+            <h2 className="profile-section-heading">
               Connections & Socials
-            </h3>
+            </h2>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {/* Column 1: Discord Connection Accounts */}
               <div className="space-y-1.5">
-                {!profileData ? (
+                {profileLoading ? (
                   Array.from({ length: 3 }).map((_, i) => (
                     <div
                       key={i}
-                      className="flex h-[38px] items-center justify-between rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] px-3 py-2"
+                      className="profile-social-link flex items-center justify-between border px-3 py-2"
                     >
                       <div className="flex items-center gap-2 w-full animate-pulse">
                         <div className="h-4 w-4 rounded bg-white/5" />
@@ -1068,7 +1024,7 @@ export default function Home() {
                       </div>
                     </div>
                   ))
-                ) : (
+                ) : profileData?.connected_accounts?.length ? (
                   profileData?.connected_accounts?.map((acc) => {
                     const Icon = CONNECTION_ICONS[acc.type] || Globe;
                     const url = CONNECTION_URLS[acc.type]?.(acc.name) || "#";
@@ -1076,18 +1032,39 @@ export default function Home() {
                       <a
                         key={acc.id}
                         href={url}
-                        className="flex h-[38px] items-center justify-between rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] px-3 py-2 text-xs transition-colors hover:bg-[var(--discord-card-border)]/40"
+                        className="profile-social-link flex items-center justify-between border px-3 py-2 text-xs transition-colors"
                       >
                         <div className="flex min-w-0 items-center gap-2">
                           <Icon className="h-4 w-4 shrink-0 text-[var(--discord-card-secondary)]" />
                           <span className="truncate font-mono text-[var(--discord-card-text)]">
                             {acc.name}
                           </span>
+                          {acc.metadata &&
+                            Object.entries(acc.metadata).map(([key, value]) => (
+                              <span
+                                key={key}
+                                className="shrink-0 text-[10px] text-[var(--discord-card-secondary)]"
+                              >
+                                {key.replace(/_count$/, "").replace(/_/g, " ")}{" "}
+                                {typeof value === "number"
+                                  ? value.toLocaleString()
+                                  : value}
+                              </span>
+                            ))}
                         </div>
-                        <CheckCircle2 className="h-3 w-3 shrink-0 text-green-500 opacity-80" />
+                        {acc.verified && (
+                          <CheckCircle2
+                            aria-label="Verified account"
+                            className="h-3 w-3 shrink-0 text-green-500 opacity-80"
+                          />
+                        )}
                       </a>
                     );
                   })
+                ) : (
+                  <p role="status" className="px-1 text-xs text-[var(--discord-card-secondary)]">
+                    {profileError ? "Connections are unavailable right now." : "No linked accounts."}
+                  </p>
                 )}
               </div>
 
@@ -1101,7 +1078,7 @@ export default function Home() {
                       href={s.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex h-[38px] items-center rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] px-3 py-2 text-xs transition-colors hover:bg-[var(--discord-card-border)]/40"
+                      className="profile-social-link flex items-center border px-3 py-2 text-xs transition-colors"
                     >
                       <div className="flex min-w-0 items-center gap-2">
                         <Icon className="h-4 w-4 shrink-0 text-[var(--discord-card-secondary)]" />
@@ -1125,12 +1102,13 @@ export default function Home() {
         viewport={{ once: true, amount: 0.1 }}
         transition={{ duration: 0.35, ease: [0.25, 0.8, 0.25, 1] }}
       >
-      <div className="discord-glass-panel mb-4 flex gap-1 rounded-lg border border-[var(--discord-card-border)] p-1">
+      <div className="discord-glass-panel home-tabs mb-4 flex gap-1 border border-[var(--discord-card-border)] p-1">
         {(["activity", "projects", "guestbook"] as const).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`flex-1 rounded-md py-1.5 text-xs font-semibold capitalize transition-all duration-150 ${
+            aria-pressed={activeTab === tab}
+            className={`flex min-h-11 flex-1 items-center justify-center rounded-md px-2 text-xs font-semibold capitalize transition-colors duration-150 ${
               activeTab === tab
                 ? "bg-[var(--accent)] text-[var(--accent-text)]"
                 : "text-[var(--discord-card-secondary)] hover:bg-[var(--discord-card-muted)] hover:text-[var(--discord-card-text)]"
@@ -1143,29 +1121,22 @@ export default function Home() {
 
       {/* ── Tab Content Area ── */}
       <div
-        className="discord-glass-panel flex min-h-[250px] flex-col justify-between rounded-xl border border-[var(--discord-card-border)] p-4"
+        className="discord-glass-panel home-panel flex min-h-[250px] flex-col justify-between border border-[var(--discord-card-border)] p-4 sm:p-6"
       >
         {/* Activity Tab */}
         {activeTab === "activity" && (
-          <div className="space-y-4">
+          <div id="now-playing" className="space-y-4 scroll-mt-24">
             <div className="flex items-center justify-between border-b border-[var(--discord-card-border)] pb-1">
-              <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--discord-card-secondary)]">
+              <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--discord-card-secondary)]">
                 <Activity className="h-3.5 w-3.5 text-[var(--discord-card-secondary)]" /> Current
                 Activity
-              </h3>
+              </h2>
             </div>
 
             {/* Custom Status & metadata row */}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 font-mono text-xs text-neutral-400">
               <div className="flex items-center gap-1">
-                <span className="relative flex h-2 w-2">
-                  <span
-                    className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${statusColorClass}`}
-                  />
-                  <span
-                    className={`relative inline-flex h-2 w-2 rounded-full ${statusColorClass}`}
-                  />
-                </span>
+                <span className={`inline-flex h-2 w-2 rounded-full ${statusColorClass}`} />
                 <span className="text-[10px] uppercase">
                   {STATUS_TEXT[currentStatus]}
                 </span>
@@ -1178,63 +1149,113 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Live Discord Activity (Zed / VSC / Games) */}
-            {statusInfo?.activity ? (
-              <div className="relative flex items-center gap-4 overflow-hidden rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] p-4 backdrop-blur-md">
-                {statusInfo.activity.image ? (
-                  <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-[var(--discord-card-border)] bg-[#1e1f22] flex items-center justify-center">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={statusInfo.activity.image}
-                      alt={statusInfo.activity.name}
-                      className="h-full w-full object-cover"
-                    />
-                    {statusInfo.activity.smallImage && (
-                      <div className="absolute bottom-0 right-0 h-6 w-6 overflow-hidden rounded-full border-2 border-[var(--bg-primary)] bg-[#1e1f22]">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={statusInfo.activity.smallImage}
-                          alt=""
-                          className="h-full w-full object-cover"
+            <div className={`grid gap-3 ${statusInfo?.activity && statusInfo.spotify ? "md:grid-cols-2" : ""}`}>
+              {statusInfo?.activity ? (
+                <div className="relative flex items-center gap-4 overflow-hidden rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] p-4">
+                  {statusInfo.activity.image ? (
+                    <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--discord-card-border)] bg-[#1e1f22]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={statusInfo.activity.image}
+                        alt={statusInfo.activity.name}
+                        width={64}
+                        height={64}
+                        className="h-full w-full object-cover"
+                      />
+                      {statusInfo.activity.smallImage && (
+                        <div className="absolute bottom-0 right-0 h-6 w-6 overflow-hidden rounded-full border-2 border-[var(--bg-primary)] bg-[#1e1f22]">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={statusInfo.activity.smallImage}
+                            alt=""
+                            width={24}
+                            height={24}
+                            className="h-full w-full object-cover"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)]">
+                      <Code className="h-6 w-6 text-[var(--discord-card-secondary)]" />
+                    </div>
+                  )}
+
+                  <div className="min-w-0 flex-1">
+                    <h4 className="truncate text-sm font-bold text-[var(--discord-card-text)]">
+                      {statusInfo.activity.name}
+                    </h4>
+                    {statusInfo.activity.details && (
+                      <p className="mt-0.5 truncate text-xs text-[var(--discord-card-secondary)]">
+                        {statusInfo.activity.details}
+                      </p>
+                    )}
+                    {statusInfo.activity.state && (
+                      <p className="truncate text-xs text-[var(--discord-card-secondary)]">
+                        {statusInfo.activity.state}
+                      </p>
+                    )}
+                    {statusInfo.activity.timestamps?.start && (
+                      <p className="mt-1 flex items-center gap-1 font-mono text-[11px] text-green-400">
+                        <Activity aria-hidden="true" className="h-3 w-3" />
+                        <ActivityTimer
+                          start={statusInfo.activity.timestamps.start}
                         />
-                      </div>
+                      </p>
                     )}
                   </div>
-                ) : (
-                  <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)]">
-                    <Code className="h-6 w-6 text-[var(--discord-card-secondary)]" />
-                  </div>
-                )}
-
-                <div className="min-w-0 flex-1">
-                  <h4 className="truncate text-sm font-bold text-[var(--discord-card-text)]">
-                    {statusInfo.activity.name}
-                  </h4>
-                  {statusInfo.activity.details && (
-                    <p className="mt-0.5 truncate text-xs text-[var(--discord-card-secondary)]">
-                      {statusInfo.activity.details}
-                    </p>
-                  )}
-                  {statusInfo.activity.state && (
-                    <p className="truncate text-xs text-[var(--discord-card-secondary)]">
-                      {statusInfo.activity.state}
-                    </p>
-                  )}
-                  {statusInfo.activity.timestamps?.start && (
-                    <p className="mt-1 flex items-center gap-1 font-mono text-[11px] text-green-400">
-                      <span>🎮</span>
-                      <ActivityTimer
-                        start={statusInfo.activity.timestamps.start}
-                      />
-                    </p>
-                  )}
                 </div>
-              </div>
-            ) : (
-              <div className="rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] p-4 py-6 text-center text-xs italic text-[var(--discord-card-secondary)]">
-                No active games or coding status right now.
-              </div>
-            )}
+              ) : null}
+
+              {statusInfo?.spotify ? (
+                <div
+                  className="rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] p-4"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    {statusInfo.spotify.albumArtUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={statusInfo.spotify.albumArtUrl}
+                        alt={`${statusInfo.spotify.album} album cover`}
+                        width={56}
+                        height={56}
+                        className="h-14 w-14 shrink-0 rounded-md object-cover"
+                      />
+                    ) : null}
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 text-xs text-[var(--discord-card-secondary)]">
+                        <SiSpotify aria-hidden="true" className="h-3.5 w-3.5" />
+                        Listening
+                      </p>
+                      <p className="truncate text-sm font-semibold text-[var(--discord-card-text)]">
+                        {statusInfo.spotify.song}
+                      </p>
+                      <p className="truncate text-xs text-[var(--discord-card-secondary)]">
+                        {statusInfo.spotify.artist} · {statusInfo.spotify.album}
+                      </p>
+                    </div>
+                  </div>
+                  {statusInfo.spotify.songUrl ? (
+                    <a
+                      href={statusInfo.spotify.songUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-3 inline-flex min-h-11 items-center text-xs font-medium text-[var(--discord-card-text)] underline-offset-4 hover:underline"
+                    >
+                      Open in Spotify
+                    </a>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {!statusInfo?.activity && !statusInfo?.spotify ? (
+                <div className="rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] p-4 py-6 text-center text-xs italic text-[var(--discord-card-secondary)]">
+                  {presenceLoading
+                    ? "Checking Discord activity..."
+                    : "No active games, apps, or Spotify listening right now."}
+                </div>
+              ) : null}
+            </div>
 
             {/* Recently Active list */}
             <ActivityHistory
@@ -1254,9 +1275,9 @@ export default function Home() {
         {activeTab === "projects" && (
           <div className="space-y-4">
             <div className="border-b border-white/5 pb-1">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-400">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-400">
                 GitHub Contributions
-              </h3>
+              </h2>
             </div>
             <Projects />
           </div>
@@ -1268,10 +1289,10 @@ export default function Home() {
             {/* Form */}
             <div className="space-y-4">
               <div className="border-b border-white/5 pb-1">
-                <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-neutral-400">
+                <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-neutral-400">
                   <MessageSquare className="h-3.5 w-3.5 text-neutral-500" />{" "}
                   Guestbook
-                </h3>
+                </h2>
               </div>
 
               {/* Visitor Account (Optional) dropdown */}
@@ -1280,14 +1301,14 @@ export default function Home() {
                   type="button"
                   onClick={() => setShowVisitorMenu(!showVisitorMenu)}
                   className="flex w-full items-center justify-between text-[10px] font-bold uppercase tracking-wider text-neutral-400 transition-colors hover:text-neutral-200"
+                  aria-expanded={showVisitorMenu}
                 >
                   <span className="flex items-center gap-1.5">
-                    👤{" "}
                     {visitor
                       ? `Logged in as: ${visitor.username}`
                       : "Login/Register (optional)"}
                   </span>
-                  <span>{showVisitorMenu ? "▲" : "▼"}</span>
+                  <span>{showVisitorMenu ? "Hide" : "Show"}</span>
                 </button>
 
                 {showVisitorMenu && (
@@ -1305,7 +1326,7 @@ export default function Home() {
                           type="button"
                           onClick={handleVisitorLogout}
                           disabled={authActionLoading}
-                          className="rounded border border-red-900/50 bg-red-950/40 px-2 py-0.5 text-[9px] font-bold text-red-300 transition-colors hover:bg-red-950/70"
+                          className="min-h-11 rounded border border-red-900/50 bg-red-950/40 px-3 text-xs font-bold text-red-300 transition-colors hover:bg-red-950/70"
                         >
                           LOGOUT
                         </button>
@@ -1316,7 +1337,8 @@ export default function Home() {
                           <button
                             type="button"
                             onClick={() => setVisitorTab("login")}
-                            className={`text-[9px] font-bold uppercase ${
+                            aria-pressed={visitorTab === "login"}
+                            className={`min-h-11 px-2 text-[9px] font-bold uppercase ${
                               visitorTab === "login"
                                 ? "border-b border-[var(--text-primary)] text-neutral-200"
                                 : "text-neutral-500"
@@ -1327,7 +1349,8 @@ export default function Home() {
                           <button
                             type="button"
                             onClick={() => setVisitorTab("register")}
-                            className={`text-[9px] font-bold uppercase ${
+                            aria-pressed={visitorTab === "register"}
+                            className={`min-h-11 px-2 text-[9px] font-bold uppercase ${
                               visitorTab === "register"
                                 ? "border-b border-[var(--text-primary)] text-neutral-200"
                                 : "text-neutral-500"
@@ -1338,24 +1361,34 @@ export default function Home() {
                         </div>
 
                         <div className="flex flex-col gap-2">
-                          <input
-                            type="text"
-                            required
-                            placeholder="Username"
-                            value={visitorUsername}
-                            onChange={(e) => setVisitorUsername(e.target.value)}
-                            className="w-full rounded border border-white/5 bg-black/20 px-2.5 py-1.5 text-xs text-[#ededed] focus:border-white/10 focus:outline-none"
-                          />
-                          <input
-                            type="password"
-                            required
-                            placeholder="Password"
-                            value={visitorPassword}
-                            onChange={(e) => setVisitorPassword(e.target.value)}
-                            className="w-full rounded border border-white/5 bg-black/20 px-2.5 py-1.5 text-xs text-[#ededed] focus:border-white/10 focus:outline-none"
-                          />
+                          <label className="block text-xs text-[var(--text-secondary)]">
+                            Username
+                            <input
+                              type="text"
+                              required
+                              autoComplete="username"
+                              value={visitorUsername}
+                              onChange={(e) => setVisitorUsername(e.target.value)}
+                              className="mt-1 min-h-11 w-full rounded border border-[var(--card-border)] bg-[var(--bg-primary)] px-2.5 py-1.5 text-sm text-[var(--text-primary)]"
+                            />
+                          </label>
+                          <label className="block text-xs text-[var(--text-secondary)]">
+                            Password
+                            <input
+                              type="password"
+                              required
+                              autoComplete={visitorTab === "login" ? "current-password" : "new-password"}
+                              value={visitorPassword}
+                              onChange={(e) => setVisitorPassword(e.target.value)}
+                              className="mt-1 min-h-11 w-full rounded border border-[var(--card-border)] bg-[var(--bg-primary)] px-2.5 py-1.5 text-sm text-[var(--text-primary)]"
+                            />
+                          </label>
 
-                          {/* Visitor Turnstile Challenge */}
+                          {!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && (
+                            <p role="status" className="text-xs text-[var(--text-error)]">
+                              Verification is currently unavailable.
+                            </p>
+                          )}
                           <div className="flex justify-center py-1">
                             <div
                               ref={visitorTurnstileContainerRef}
@@ -1366,7 +1399,7 @@ export default function Home() {
                           <button
                             type="submit"
                             disabled={authActionLoading}
-                            className="w-full rounded bg-[var(--accent)] py-1.5 text-[10px] font-bold uppercase text-[var(--accent-text)] transition-colors hover:opacity-90"
+                            className="min-h-11 w-full rounded bg-[var(--accent)] py-1.5 text-xs font-bold uppercase text-[var(--accent-text)] transition-colors hover:opacity-90"
                           >
                             {authActionLoading
                               ? "..."
@@ -1378,12 +1411,12 @@ export default function Home() {
                       </form>
                     )}
                     {visitorError && (
-                      <p className="text-[10px] font-semibold text-red-400">
+                      <p className="text-[10px] font-semibold text-[var(--text-error)]">
                         {visitorError}
                       </p>
                     )}
                     {visitorSuccess && (
-                      <p className="text-[10px] font-semibold text-green-400">
+                      <p className="text-[10px] font-semibold text-[var(--text-success)]">
                         {visitorSuccess}
                       </p>
                     )}
@@ -1392,26 +1425,35 @@ export default function Home() {
               </div>
 
               <form onSubmit={handleGuestbookSubmit} className="space-y-3">
-                <input
-                  type="text"
-                  required
-                  value={guestbookName}
-                  onChange={(e) => setGuestbookName(e.target.value)}
-                  placeholder="your name"
-                  maxLength={35}
-                  disabled={!!visitor}
-                  className="discord-glass-input w-full rounded-lg px-3 py-2 text-xs text-[#ededed] disabled:cursor-not-allowed disabled:opacity-50"
-                />
-                <textarea
-                  required
-                  rows={3}
-                  value={guestbookMessage}
-                  onChange={(e) => setGuestbookMessage(e.target.value)}
-                  placeholder="say something..."
-                  maxLength={280}
-                  className="discord-glass-input w-full resize-none rounded-lg px-3 py-2 text-xs text-[#ededed]"
-                />
+                <label className="block text-xs text-[var(--text-secondary)]">
+                  Your name
+                  <input
+                    type="text"
+                    required
+                    value={guestbookName}
+                    onChange={(e) => setGuestbookName(e.target.value)}
+                    maxLength={35}
+                    disabled={!!visitor}
+                    className="discord-glass-input mt-1 min-h-11 w-full rounded-lg px-3 py-2 text-sm text-[var(--text-primary)] disabled:opacity-50"
+                  />
+                </label>
+                <label className="block text-xs text-[var(--text-secondary)]">
+                  Message
+                  <textarea
+                    required
+                    rows={3}
+                    value={guestbookMessage}
+                    onChange={(e) => setGuestbookMessage(e.target.value)}
+                    maxLength={280}
+                    className="discord-glass-input mt-1 w-full resize-y rounded-lg px-3 py-2 text-sm text-[var(--text-primary)]"
+                  />
+                </label>
 
+                {!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && (
+                  <p role="status" className="text-xs text-[var(--text-error)]">
+                    Verification is currently unavailable.
+                  </p>
+                )}
                 <div className="flex justify-start">
                   <div
                     id="turnstile-container"
@@ -1421,12 +1463,12 @@ export default function Home() {
                 </div>
 
                 {errorMsg && (
-                  <p className="text-xs font-semibold text-red-400">
+                  <p className="text-xs font-semibold text-[var(--text-error)]">
                     {errorMsg}
                   </p>
                 )}
                 {successMsg && (
-                  <p className="text-xs font-semibold text-green-400">
+                  <p className="text-xs font-semibold text-[var(--text-success)]">
                     {successMsg}
                   </p>
                 )}
@@ -1434,9 +1476,9 @@ export default function Home() {
                 <button
                   type="submit"
                   disabled={guestbookLoading}
-                  className="inline-flex w-full items-center justify-center rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-bold text-[var(--accent-text)] transition-opacity hover:opacity-90 disabled:opacity-50"
+                  className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-bold text-[var(--accent-text)] transition-opacity hover:opacity-90 disabled:opacity-50"
                 >
-                  {guestbookLoading ? "SENDING..." : "SEND →"}
+                  {guestbookLoading ? "Sending..." : "Send message"}
                 </button>
               </form>
             </div>
@@ -1444,9 +1486,9 @@ export default function Home() {
             {/* Message Feed */}
             <div className="flex max-h-[400px] flex-col overflow-hidden">
               <div className="mb-2 flex shrink-0 items-center justify-between border-b border-white/5 pb-1">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-400">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-400">
                   Recent entries
-                </h3>
+                </h2>
                 <span className="rounded-full bg-white/5 px-2 py-0.5 font-mono text-[10px] text-neutral-500">
                   {messages.length} messages
                 </span>
@@ -1465,6 +1507,10 @@ export default function Home() {
                       <div className="h-3.5 w-5/6 rounded bg-white/5" />
                     </div>
                   ))
+                ) : messagesError ? (
+                  <p className="py-10 text-center text-xs text-[var(--text-secondary)]" role="alert">
+                    Guestbook entries could not be loaded. Reload the page to try again.
+                  </p>
                 ) : messages.length === 0 ? (
                   <p className="py-10 text-center text-xs italic text-neutral-500">
                     No messages yet. Be the first!
@@ -1514,6 +1560,7 @@ export default function Home() {
                             {/* Reply button */}
                             <button
                               type="button"
+                              className="min-h-11 px-2 text-[10px] font-bold uppercase text-neutral-500 transition-colors hover:text-neutral-300"
                               onClick={() => {
                                 if (replyingToId === msg.id) {
                                   setReplyingToId(null);
@@ -1523,7 +1570,6 @@ export default function Home() {
                                   setReplyText("");
                                 }
                               }}
-                              className="px-1 text-[10px] font-bold uppercase text-neutral-500 transition-colors hover:text-neutral-300"
                               title="Reply to entry"
                             >
                               reply
@@ -1532,7 +1578,8 @@ export default function Home() {
                             <button
                               type="button"
                               onClick={() => toggleLike(msg.id)}
-                              className={`shrink-0 rounded-full p-0.5 transition-colors ${
+                              aria-label={isLiked ? `Unlike ${msg.name}'s entry` : `Like ${msg.name}'s entry`}
+                              className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md transition-colors ${
                                 isLiked
                                   ? "text-red-500"
                                   : "text-neutral-500 hover:text-red-400"
@@ -1551,7 +1598,8 @@ export default function Home() {
                         {/* Likes List */}
                         {likesList.length > 0 && (
                           <div className="mt-1 flex flex-wrap items-center gap-1 border-l border-neutral-600 pl-2 text-[9px] italic text-neutral-400">
-                            ❤️ {likesList.length}{" "}
+                            <Heart aria-hidden="true" className="mr-1 inline h-3 w-3" />
+                            {likesList.length}{" "}
                             {likesList.length === 1 ? "like" : "likes"} (
                             {likesList.join(", ")})
                           </div>
@@ -1600,19 +1648,17 @@ export default function Home() {
                             onSubmit={(e) => handlePostReply(e, msg.id)}
                             className="mt-2 space-y-2 border-t border-white/5 pt-2"
                           >
-                            <input
-                              type="text"
-                              required
-                              value={replyText}
-                              onChange={(e) => setReplyText(e.target.value)}
-                              placeholder={
-                                visitor
-                                  ? `Reply as ${visitor.username}...`
-                                  : "Sign in to reply..."
-                              }
-                              maxLength={200}
-                              className="w-full rounded border border-white/5 bg-black/20 px-2 py-1.5 text-xs text-[#ededed] focus:border-white/10 focus:outline-none"
-                            />
+                            <label className="block text-xs text-[var(--text-secondary)]">
+                              Reply
+                              <input
+                                type="text"
+                                required
+                                value={replyText}
+                                onChange={(e) => setReplyText(e.target.value)}
+                                maxLength={200}
+                                className="mt-1 min-h-11 w-full rounded border border-[var(--card-border)] bg-[var(--bg-primary)] px-2 py-1.5 text-sm text-[var(--text-primary)]"
+                              />
+                            </label>
                             <div className="flex justify-end gap-1.5">
                               <button
                                 type="button"
@@ -1620,14 +1666,14 @@ export default function Home() {
                                   setReplyingToId(null);
                                   setReplyText("");
                                 }}
-                                className="rounded bg-white/5 px-2 py-1 text-[9px] font-bold text-neutral-400 transition-colors hover:bg-white/10"
+                                className="min-h-11 rounded bg-white/5 px-3 text-xs font-bold text-neutral-400 transition-colors hover:bg-white/10"
                               >
                                 CANCEL
                               </button>
                               <button
                                 type="submit"
                                 disabled={replyLoading || !replyText.trim()}
-                                className="rounded bg-[var(--accent)] px-3 py-1 text-[9px] font-bold text-[var(--accent-text)] transition-colors hover:opacity-90"
+                                className="min-h-11 rounded bg-[var(--accent)] px-3 text-xs font-bold text-[var(--accent-text)] transition-colors hover:opacity-90"
                               >
                                 {replyLoading ? "..." : "REPLY"}
                               </button>
@@ -1654,6 +1700,8 @@ export default function Home() {
               <img
                 src={badge.imageUrl}
                 alt={badge.title || "Web Badge"}
+                width={badge.size === "80x15" ? 80 : 88}
+                height={badge.size === "80x15" ? 15 : 31}
                 title={badge.title}
                 style={{
                   width: badge.size === "80x15" ? "80px" : "88px",

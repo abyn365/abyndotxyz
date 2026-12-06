@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getAdminSession, verifyCsrfRequest } from "../../../lib/auth";
-import { isS3Enabled, uploadFile } from "../../../lib/s3";
+import { uploadFile } from "../../../lib/r2";
 
 // Increase standard body size limit to allow larger uploads (e.g. 50MB)
 export const config = {
@@ -28,14 +28,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(401).json({ success: false, error: "Unauthorized" });
   }
 
-  // Check if S3 is active
-  if (!isS3Enabled()) {
-    return res.status(400).json({
-      success: false,
-      error: "S3 storage is not configured. Local file uploads are disabled.",
-    });
-  }
-
   const { files, fileName, fileType, fileContent } = req.body;
 
   try {
@@ -47,8 +39,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }
         const buffer = Buffer.from(f.fileContent, "base64");
         const cleanName = f.fileName.replace(/[^a-zA-Z0-9.-]/g, "_");
-        const s3Path = `blog/assets/${Date.now()}-${cleanName}`;
-        const url = await uploadFile(s3Path, buffer, f.fileType);
+        const objectKey = `blog/assets/${Date.now()}-${cleanName}`;
+        const url = await uploadFile(objectKey, buffer, f.fileType);
         return { fileName: f.fileName, url };
       });
 
@@ -66,8 +58,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const buffer = Buffer.from(fileContent, "base64");
     const cleanName = fileName.replace(/[^a-zA-Z0-9.-]/g, "_");
-    const s3Path = `blog/assets/${Date.now()}-${cleanName}`;
-    const url = await uploadFile(s3Path, buffer, fileType);
+    const objectKey = `blog/assets/${Date.now()}-${cleanName}`;
+    const url = await uploadFile(objectKey, buffer, fileType);
 
     return res.status(200).json({
       success: true,
@@ -76,6 +68,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
   } catch (error: any) {
     console.error("File upload error:", error);
-    return res.status(500).json({ success: false, error: error.message || "Failed to upload file to S3 cloud storage" });
+    return res.status(500).json({ success: false, error: error.message || "Failed to upload file to R2 storage" });
   }
 }

@@ -14,13 +14,11 @@ export interface Project {
 
 export const projects: Project[] = [
   {
-    name: "abyn.xyz",
+    name: "diri.pp.ua",
     description:
-      "My personal site: a calm portfolio built around live presence, music, and small details from the web.",
+      "My personal portfolio, blog, and guestbook, built with Next.js and Cloudflare Workers.",
     tech: ["Next.js", "TypeScript", "Tailwind CSS", "Framer Motion"],
     github: "https://github.com/abyn365/abyndotxyz",
-    link: "https://abyn.xyz",
-    homepage: "https://abyn.xyz",
     image:
       "https://github.com/abyn365/abyndotxyz/raw/main/public/Darktheme.png",
     featured: true,

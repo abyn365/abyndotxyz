@@ -1,11 +1,14 @@
 const path = require("path");
+const { initOpenNextCloudflareForDev } = require("@opennextjs/cloudflare");
+
+initOpenNextCloudflareForDev();
 
 module.exports = {
-  output: "standalone",
   sassOptions: {
     includePaths: [path.join(__dirname, "src/styles")],
   },
   images: {
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: "https",
@@ -55,21 +58,10 @@ module.exports = {
         port: "",
         pathname: "/**",
       },
-      {
-        protocol: "https",
-        hostname: "cloud.abyn.xyz",
-        port: "",
-        pathname: "/**",
-      },
     ],
   },
   async redirects() {
     return [
-      {
-        source: "/profile",
-        destination: "https://profile.abyn.xyz",
-        permanent: true,
-      },
       {
         source: "/instagram",
         destination: "https://instagram.com/abyb.1",

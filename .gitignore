@@ -11,6 +11,9 @@
 # next.js
 /.next/
 /out/
+/.open-next/
+/.wrangler/
+/.dev.vars*
 
 # production
 /build
@@ -43,3 +46,4 @@ yarn-error.log*
 kv.sqlite
 kv.sqlite-wal
 kv.sqlite-shm
+legacy-kv-import.sql

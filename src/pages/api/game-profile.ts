@@ -139,7 +139,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const cacheKey = `game_profile:${gameId}`;
 
   try {
-    // Check SQLite KV cache first
+    // Check D1 KV cache first
     const cached = await kv.get<any>(cacheKey);
     const userToken = process.env.DISCORD_USER_TOKEN || process.env.DISCORD_TOKEN;
     if (cached) {

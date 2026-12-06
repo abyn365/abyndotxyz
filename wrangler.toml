@@ -1,1 +1,28 @@
-compatibility_flags = [ "nodejs_compat" ]
+name = "abyndotxyz"
+main = ".open-next/worker.js"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat", "nodejs_compat_populate_process_env"]
+workers_dev = false
+
+[[routes]]
+pattern = "diri.pp.ua"
+custom_domain = true
+
+[assets]
+directory = ".open-next/assets"
+binding = "ASSETS"
+
+[vars]
+DISCORD_ID = "877018055815868426"
+MEDIA_PUBLIC_BASE_URL = "https://diri.pp.ua/api/media"
+SITE_URL = "https://diri.pp.ua"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "abyndotxyz"
+database_id = "fe53d3d1-037d-43a1-bb98-be589723a794"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "mine"

@@ -15,6 +15,6 @@ export default [
     },
   },
   {
-    ignores: [".next/**", "node_modules/**", "out/**"],
+    ignores: [".next/**", ".open-next/**", "node_modules/**", "out/**"],
   },
 ];

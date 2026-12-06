@@ -1,130 +1,118 @@
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { useEffect, useState } from "react";
-import ThemeToggle from "./ThemeToggle";
-import { useLanyard } from "../hooks/useLanyard";
-import { Rss } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Menu, Rss, X } from "lucide-react";
 
 const NAV = [
-  { label: "Home", href: "/", index: "H" },
-  { label: "Music", href: "/music", index: "M" },
-  { label: "Uses", href: "/uses", index: "U" },
-  { label: "Blog", href: "/blog", index: "B" },
-  { label: "Photos", href: "/photos", index: "P" },
+  { label: "Home", href: "/" },
+  { label: "Uses", href: "/uses" },
+  { label: "Blog", href: "/blog" },
+  { label: "Photos", href: "/photos" },
 ];
-
-const STATUS_DOT: Record<string, string> = {
-  online: "var(--status-online)",
-  idle: "var(--status-idle)",
-  dnd: "var(--status-dnd)",
-  offline: "var(--status-offline)",
-};
-
-const STATUS_LABEL: Record<string, string> = {
-  online: "online",
-  idle: "idle",
-  dnd: "busy",
-  offline: "offline",
-};
 
 export default function Navbar() {
   const router = useRouter();
-  const { presence } = useLanyard();
-  const discordStatus = presence?.discord_status ?? "offline";
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
 
-  const dotColor = STATUS_DOT[discordStatus];
-
-  const [shortcutText, setShortcutText] = useState("Ctrl+K");
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const isMac = navigator.userAgent.toLowerCase().includes("mac");
-      setShortcutText(isMac ? "⌘K" : "Ctrl+K");
-    }
-  }, []);
+    if (!menuOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [menuOpen]);
+
+  const isActive = (href: string) => {
+    const path = href.split("#")[0] || "/";
+    if (href.includes("#")) return router.asPath === href;
+    return router.pathname === path;
+  };
 
   return (
-    <nav
-      className="sticky top-0 z-40 w-full border-b backdrop-blur-sm"
-      style={{
-        background: "color-mix(in srgb, var(--bg-primary) 90%, transparent)",
-        borderColor: "var(--card-border)",
-      }}
-    >
-      <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        {/* Brand + status dot */}
+    <header className="site-header sticky top-0 z-40 border-b">
+      <div className="site-header-row mx-auto flex min-h-[72px] max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
         <Link
           href="/"
-          data-cursor="Home"
-          className="group inline-flex items-center gap-2 transition-opacity hover:opacity-70"
-          title={dotColor ? STATUS_LABEL[discordStatus] : undefined}
+          className="site-brand inline-flex min-h-11 items-center gap-2"
         >
-          <span className="font-display text-lg font-bold tracking-tight text-[var(--text-primary)]">
+          <span className="font-display text-xl font-bold tracking-tight text-[var(--text-primary)]">
             abyn
           </span>
-          {dotColor && (
-            <span
-              className="h-1.5 w-1.5 rounded-full transition-opacity"
-              style={{ backgroundColor: dotColor }}
-            />
-          )}
         </Link>
 
-        {/* Nav links + toggle */}
-        <div className="flex items-center gap-0.5">
+        <nav className="hidden items-center gap-1 md:flex" aria-label="Main navigation">
           {NAV.map((item) => {
-            const active = router.pathname === item.href;
+            const active = isActive(item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                data-cursor="Go"
-                className="relative inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 transition-colors duration-150 sm:px-3"
-                style={{
-                  color: active ? "var(--accent)" : "var(--text-secondary)",
-                }}
+                aria-current={active ? "page" : undefined}
+                className={`site-nav-link inline-flex min-h-11 items-center px-3 text-sm transition-colors ${
+                  active ? "is-active" : ""
+                }`}
               >
-                <span className="hidden font-mono text-[9px] tabular-nums opacity-40 sm:inline">
-                  {item.index}
-                </span>
-                <span className="relative text-xs font-medium">
-                  {item.label}
-                  {active && (
-                    <span
-                      className="absolute -bottom-1 left-0 h-0.5 w-full rounded-full"
-                      style={{ background: "var(--accent)" }}
-                    />
-                  )}
-                </span>
+                {item.label}
               </Link>
             );
           })}
+        </nav>
 
-          {/* Command Palette trigger badge */}
-          <button
-            onClick={() => window.dispatchEvent(new CustomEvent("toggle-command-palette"))}
-            data-cursor="Search"
-            className="hidden md:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-black/10 text-[9px] font-mono font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] transition-all cursor-pointer mr-1.5"
-            title="Open Command Palette"
-          >
-            <span>{shortcutText}</span>
-          </button>
-
+        <div className="flex shrink-0 items-center gap-1">
           <a
             href="/feed.xml"
-            target="_blank"
-            rel="noopener noreferrer"
-            data-cursor="RSS"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] transition-colors"
-            title="RSS Feed"
+            className="site-icon-button inline-flex h-11 w-11 items-center justify-center rounded-md"
+            aria-label="RSS feed"
+            title="RSS feed"
           >
-            <Rss className="h-4 w-4" />
+            <Rss aria-hidden="true" className="h-4 w-4" />
           </a>
-
-          <div className="ml-1.5" data-cursor="Theme">
-            <ThemeToggle inline />
-          </div>
+          <button
+            ref={menuButtonRef}
+            type="button"
+            className="site-menu-button inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm md:hidden"
+            aria-expanded={menuOpen}
+            aria-controls={menuOpen ? "mobile-navigation" : undefined}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            {menuOpen ? (
+              <X aria-hidden="true" className="h-4 w-4" />
+            ) : (
+              <Menu aria-hidden="true" className="h-4 w-4" />
+            )}
+            <span>{menuOpen ? "Close" : "Menu"}</span>
+          </button>
         </div>
       </div>
-    </nav>
+
+      {menuOpen && (
+        <nav
+          id="mobile-navigation"
+          className="site-mobile-menu border-t px-4 py-2 md:hidden"
+          aria-label="Main navigation"
+        >
+          {NAV.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={isActive(item.href) ? "page" : undefined}
+              className={`site-mobile-link flex min-h-11 items-center border-b last:border-b-0 ${
+                isActive(item.href) ? "is-active" : ""
+              }`}
+              onClick={() => setMenuOpen(false)}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+      )}
+    </header>
   );
 }

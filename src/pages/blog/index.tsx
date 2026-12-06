@@ -4,6 +4,8 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { Calendar, Clock, ArrowRight, EyeOff } from "lucide-react";
 import { PageFooter } from "../../components/PageFooter";
+import { getPosts } from "../../lib/blog";
+import type { GetServerSideProps } from "next";
 
 interface BlogPost {
   slug: string;
@@ -19,6 +21,7 @@ interface BlogPost {
 export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] }) {
   const [posts, setPosts] = useState<BlogPost[]>(initialPosts || []);
   const [loading, setLoading] = useState(!initialPosts);
+  const [loadError, setLoadError] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTag, setSelectedTag] = useState("All");
@@ -43,15 +46,19 @@ export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] 
     // 2. Fetch posts if static props are empty
     if (!initialPosts || initialPosts.length === 0) {
       fetch("/api/blog")
-        .then((res) => res.json())
+        .then((res) => {
+          if (!res.ok) throw new Error(`Blog request failed: ${res.status}`);
+          return res.json();
+        })
         .then((data) => {
-          if (data.success) {
-            setPosts(data.posts);
-          }
+          if (!data.success) throw new Error("Blog response was unsuccessful");
+          setPosts(data.posts);
           setLoading(false);
+          setLoadError(false);
         })
         .catch((err) => {
           console.error("Failed to load blog posts:", err);
+          setLoadError(true);
           setLoading(false);
         });
     } else {
@@ -83,7 +90,7 @@ export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] 
   return (
     <>
       <Head>
-        <title>Blog · abyn</title>
+        <title>Blog | Abyan</title>
         <meta name="description" content="Thoughts, articles, and guides by abyn on programming, web development, and design." />
       </Head>
 
@@ -101,12 +108,19 @@ export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] 
 
           {/* Search & Tags Filtering */}
           <div className="mb-8 space-y-4">
+            <label
+              htmlFor="post-search"
+              className="mb-2 block text-sm font-medium text-[var(--text-primary)]"
+            >
+              Search posts
+            </label>
             <input
-              type="text"
+              id="post-search"
+              type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search posts by title, snippet, or tag..."
-              className="w-full rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none sm:text-sm shadow-sm"
+              placeholder="Title, excerpt, or tag"
+              className="min-h-11 w-full rounded-md border border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)]"
             />
             {tagsList.length > 1 && (
               <div className="scrollbar-none flex flex-wrap gap-1.5 pt-1">
@@ -116,7 +130,8 @@ export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] 
                     <button
                       key={tag}
                       onClick={() => setSelectedTag(tag)}
-                      className={`rounded-full px-3.5 py-1 text-[11px] font-semibold transition-all ${
+                      aria-pressed={active}
+                      className={`min-h-11 rounded-md px-3.5 text-xs font-semibold transition-colors ${
                         active
                           ? "bg-[var(--accent)] text-[var(--accent-text)]"
                           : "border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-secondary)] hover:bg-[var(--card-bg-mix)] hover:text-[var(--text-primary)]"
@@ -144,6 +159,10 @@ export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] 
                 </div>
               ))}
             </div>
+          ) : loadError ? (
+            <p className="rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] p-8 text-center text-sm text-[var(--text-secondary)]" role="alert">
+              Blog posts could not be loaded. Reload the page to try again.
+            </p>
           ) : filteredPosts.length === 0 ? (
             <div className="rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] p-12 text-center text-sm text-[var(--text-secondary)] italic">
               No matching blog posts found.
@@ -169,25 +188,6 @@ export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] 
                       willChange: "transform",
                       boxShadow: "var(--card-shadow)",
                     }}
-                    onMouseMove={(e) => {
-                      const card = e.currentTarget;
-                      const rect = card.getBoundingClientRect();
-                      const x = e.clientX - rect.left;
-                      const y = e.clientY - rect.top;
-                      const rotateX = ((y / rect.height) - 0.5) * -4;
-                      const rotateY = ((x / rect.width) - 0.5) * 4;
-                      card.style.transform = `perspective(800px) rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
-                      card.style.boxShadow = "var(--card-shadow), 0 12px 32px var(--accent-glow)";
-                    }}
-                    onMouseLeave={(e) => {
-                      const card = e.currentTarget;
-                      card.style.transform = "perspective(800px) rotateX(0deg) rotateY(0deg)";
-                      card.style.transition = "transform 400ms cubic-bezier(0.25, 0.8, 0.25, 1), box-shadow 400ms ease";
-                      card.style.boxShadow = "var(--card-shadow)";
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.transition = "transform 80ms ease-out, box-shadow 80ms ease-out";
-                    }}
                   >
                     {/* Cover image if available */}
                     {post.coverImage && (
@@ -195,6 +195,8 @@ export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] 
                         <img
                           src={post.coverImage}
                           alt={post.title}
+                          width={160}
+                          height={112}
                           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                           loading="lazy"
                         />
@@ -222,7 +224,7 @@ export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] 
 
                         {/* Title */}
                         <h2 className="font-display text-lg font-bold text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors leading-snug">
-                          <Link href={`/blog/${post.slug}`} className="focus:outline-none">
+                          <Link href={`/blog/${post.slug}`}>
                             <span className="absolute inset-0" aria-hidden="true" />
                             {post.title}
                           </Link>
@@ -272,14 +274,12 @@ export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] 
   );
 }
 
-export const getStaticProps = async () => {
-  const { getPosts } = require("../../lib/blog");
+export const getServerSideProps: GetServerSideProps = async () => {
   const posts = await getPosts();
-  const published = posts.filter((p: any) => p.published);
+  const published = posts.filter((post) => post.published);
   return {
     props: {
       posts: published,
     },
-    revalidate: 60,
   };
 };

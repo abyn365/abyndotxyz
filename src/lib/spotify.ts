@@ -30,7 +30,7 @@ export const getAccessToken = async (forceRefresh = false): Promise<{ access_tok
 
   if (!forceRefresh) {
     try {
-      // 1. Try to fetch cached access token from Vercel KV
+      // Reuse the cached access token from the D1-backed store.
       const cachedAccessToken = await kv.get<string>(ACCESS_TOKEN_KV_KEY);
       if (cachedAccessToken) {
         return { access_token: cachedAccessToken };

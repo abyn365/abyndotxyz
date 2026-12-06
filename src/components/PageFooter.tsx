@@ -1,26 +1,21 @@
 import React from "react";
-import VisitorStats from "./Misc/VisitorStats.misc";
 
 export function PageFooter() {
   return (
     <footer
-      className="border-t pt-6 flex flex-wrap justify-center items-center gap-x-2 gap-y-2 font-mono text-[10px] uppercase tracking-widest text-[var(--text-secondary)]"
+      className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 border-t pt-6 text-xs text-[var(--text-secondary)]"
       style={{ borderColor: "var(--card-border)" }}
     >
-      <span>© abyn.xyz</span>
-      <span style={{ color: "var(--card-border)" }}>·</span>
-      <span>{new Date().getFullYear()}</span>
-      <span style={{ color: "var(--card-border)" }}>·</span>
+      <span>© {new Date().getFullYear()} diri.pp.ua</span>
+      <span aria-hidden="true">·</span>
       <a
         href="https://github.com/abyn365/abyndotxyz"
         target="_blank"
         rel="noopener noreferrer"
         className="transition-colors hover:text-[var(--accent)]"
       >
-        source
+        Source code
       </a>
-      <span style={{ color: "var(--card-border)" }}>·</span>
-      <VisitorStats />
     </footer>
   );
 }

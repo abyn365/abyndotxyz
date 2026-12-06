@@ -3,6 +3,8 @@ import Head from "next/head";
 import { motion, AnimatePresence } from "framer-motion";
 import { Grid, Layers, X, ChevronLeft, ChevronRight, Calendar } from "lucide-react";
 import { PageFooter } from "../components/PageFooter";
+import { getPhotos } from "../lib/photos";
+import type { GetServerSideProps } from "next";
 
 interface Photo {
   id: string;
@@ -33,6 +35,8 @@ function GalleryImage({
         <img
           src={photo.blurDataUrl}
           alt=""
+          width={1200}
+          height={900}
           className="absolute inset-0 h-full w-full object-cover pointer-events-none filter blur-md scale-110"
         />
       )}
@@ -41,6 +45,8 @@ function GalleryImage({
       <img
         src={photo.url}
         alt={photo.description || "Gallery Photo"}
+        width={1200}
+        height={900}
         loading="lazy"
         className={`relative z-10 w-full group-hover:scale-103 transition-transform duration-500 ${
           isMasonry ? "h-auto" : "h-full object-cover"
@@ -57,6 +63,7 @@ function GalleryImage({
 export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[] }) {
   const [photos, setPhotos] = useState<Photo[]>(initialPhotos || []);
   const [loading, setLoading] = useState(!initialPhotos);
+  const [loadError, setLoadError] = useState(false);
 
   // Layout toggles
   const [isMasonry, setIsMasonry] = useState(true);
@@ -81,15 +88,19 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
     // Fetch photos from API if static props are empty
     if (!initialPhotos || initialPhotos.length === 0) {
       fetch("/api/photos")
-        .then((res) => res.json())
+        .then((res) => {
+          if (!res.ok) throw new Error(`Photo request failed: ${res.status}`);
+          return res.json();
+        })
         .then((data) => {
-          if (data.success) {
-            setPhotos(data.photos || []);
-          }
+          if (!data.success) throw new Error("Photo response was unsuccessful");
+          setPhotos(data.photos || []);
           setLoading(false);
+          setLoadError(false);
         })
         .catch((err) => {
           console.error("Failed to load photos:", err);
+          setLoadError(true);
           setLoading(false);
         });
     } else {
@@ -166,7 +177,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
   return (
     <>
       <Head>
-        <title>Gallery · abyn</title>
+        <title>Photos | Abyan</title>
         <meta name="description" content="Personal photo gallery showcasing photography, design works, and captured moments." />
       </Head>
 
@@ -187,7 +198,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
             {/* Layout Toggle Button */}
             <button
               onClick={handleToggleLayout}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-secondary)] transition-all hover:bg-[var(--card-bg-mix)] hover:text-[var(--text-primary)] self-start sm:self-auto"
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-secondary)] transition-all hover:bg-[var(--card-bg-mix)] hover:text-[var(--text-primary)] self-start sm:self-auto"
               title={isMasonry ? "Switch to Grid Layout" : "Switch to Masonry Layout"}
             >
               {isMasonry ? <Grid className="h-4.5 w-4.5" /> : <Layers className="h-4.5 w-4.5" />}
@@ -230,6 +241,10 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                 />
               ))}
             </div>
+          ) : loadError ? (
+            <p className="rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] p-8 text-center text-sm text-[var(--text-secondary)]" role="alert">
+              Photos could not be loaded. Reload the page to try again.
+            </p>
           ) : filteredPhotos.length === 0 ? (
             <div className="rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] p-12 text-center text-sm text-[var(--text-secondary)] italic">
               No photos found under this tag filter.
@@ -247,7 +262,8 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                 const filteredIndex = filteredPhotos.findIndex((p) => p.id === photo.id);
 
                 return (
-                  <motion.div
+                  <motion.button
+                    type="button"
                     key={photo.id}
                     layout="position"
                     initial={{ opacity: 0, y: 15 }}
@@ -257,42 +273,10 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                       layout: { duration: 0.3 }
                     }}
                     onClick={() => setZoomIndex(filteredIndex)}
-                    className={`group relative mb-4 cursor-zoom-in overflow-hidden rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] transition-all ${
+                    className={`group relative mb-4 inline-block cursor-zoom-in overflow-hidden rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] p-0 text-left transition-colors ${
                       isMasonry ? "inline-block w-full break-inside-avoid" : "aspect-square"
                     }`}
-                    style={{
-                      transformStyle: "preserve-3d",
-                      willChange: "transform",
-                      boxShadow: "var(--card-shadow)",
-                    }}
-                    onMouseMove={(e) => {
-                      const card = e.currentTarget;
-                      const rect = card.getBoundingClientRect();
-                      const x = e.clientX - rect.left;
-                      const y = e.clientY - rect.top;
-                      const rotateX = ((y / rect.height) - 0.5) * -5;
-                      const rotateY = ((x / rect.width) - 0.5) * 5;
-                      card.style.transform = `perspective(800px) rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
-                      card.style.boxShadow = "var(--card-shadow), 0 12px 32px var(--accent-glow)";
-                    }}
-                    onMouseLeave={(e) => {
-                      const card = e.currentTarget;
-                      card.style.transform = "perspective(800px) rotateX(0deg) rotateY(0deg)";
-                      card.style.transition = "transform 400ms cubic-bezier(0.25, 0.8, 0.25, 1), box-shadow 400ms ease";
-                      card.style.boxShadow = "var(--card-shadow)";
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.transition = "transform 80ms ease-out, box-shadow 80ms ease-out";
-                    }}
-                    role="button"
-                    tabIndex={0}
-                    aria-label="Zoom photo"
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        setZoomIndex(filteredIndex);
-                      }
-                    }}
+                    aria-label={`View photo: ${photo.description || "Photo"}`}
                   >
                     <div className="relative w-full h-full overflow-hidden">
                       <GalleryImage photo={photo} isMasonry={isMasonry} />
@@ -318,7 +302,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                         )}
                       </div>
                     </div>
-                  </motion.div>
+                  </motion.button>
                 );
               })}
             </div>
@@ -360,7 +344,8 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
 
               <button
                 onClick={() => setZoomIndex(null)}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-white transition-colors hover:bg-white/10"
+                aria-label="Close photo viewer"
+                className="flex h-11 w-11 items-center justify-center rounded-md bg-white/5 text-white transition-colors hover:bg-white/10"
               >
                 <X className="h-4.5 w-4.5" />
               </button>
@@ -441,13 +426,11 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
   );
 }
 
-export const getStaticProps = async () => {
-  const { getPhotos } = require("../lib/photos");
+export const getServerSideProps: GetServerSideProps = async () => {
   const photos = await getPhotos();
   return {
     props: {
       photos,
     },
-    revalidate: 60,
   };
 };

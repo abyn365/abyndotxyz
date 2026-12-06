@@ -78,7 +78,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   };
 
   try {
-    // 1. Check SQLite KV Cache
+    // 1. Check D1 KV cache
     const cached = await kv.get<LyricsResult>(cacheKey);
     if (cached !== null) {
       return res.status(200).json(cached);
@@ -176,7 +176,7 @@ async function fetchLrcLib(
   duration?: number
 ): Promise<LyricsResult | null> {
   const headers = {
-    "User-Agent": "abyn.xyz v3.0.0 (https://github.com/abyn365/abyndotxyz)",
+    "User-Agent": "diri.pp.ua v3.0.0 (https://github.com/abyn365/abyndotxyz)",
     Accept: "application/json"
   };
 
