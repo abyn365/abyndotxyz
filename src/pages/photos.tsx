@@ -472,8 +472,8 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
             }}
           >
             {/* Top Toolbar */}
-            <div className="flex w-full max-w-5xl items-center justify-between gap-2 text-white/70">
-              <div className="flex min-w-0 items-center gap-2 font-mono text-[10px] sm:text-xs">
+            <div className="flex w-full max-w-5xl items-center justify-between gap-2 text-white/85">
+              <div className="flex min-w-0 items-center gap-2 font-mono text-[11px] sm:text-xs">
                 <Calendar aria-hidden="true" className="h-3.5 w-3.5" />
                 <span className="truncate">
                   {new Date(filteredPhotos[zoomIndex].createdAt).toLocaleDateString(undefined, {
@@ -489,9 +489,9 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                 type="button"
                 onClick={() => setZoomIndex(null)}
                 aria-label="Close photo viewer"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-white/40 bg-white/5 text-white transition-colors hover:bg-white/10 active:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-white/30 bg-zinc-900/95 text-white transition-colors hover:bg-zinc-800 active:bg-zinc-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
-                <X aria-hidden="true" className="h-4.5 w-4.5" />
+                <X aria-hidden="true" className="h-4 w-4" />
               </button>
             </div>
 
@@ -504,10 +504,10 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                   e.stopPropagation();
                   handlePrevZoom();
                 }}
-                className="absolute left-0 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/40 bg-white/10 text-white transition-colors hover:bg-white/20 active:bg-white/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:left-2"
+                className="absolute left-0 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/30 bg-zinc-900/95 text-white transition-colors hover:bg-zinc-800 active:bg-zinc-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:left-2"
                 aria-label="Previous photo"
               >
-                <ChevronLeft aria-hidden="true" className="h-5 w-5" />
+                <ChevronLeft aria-hidden="true" className="h-4 w-4" />
               </button>
 
               {/* Central Zoomed Image */}
@@ -517,7 +517,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.95, opacity: 0 }}
                 transition={{ duration: prefersReducedMotion ? 0 : 0.2 }}
-                className="flex max-h-full max-w-full items-center justify-center rounded-xl border border-white/10 bg-zinc-900 shadow-2xl"
+                className="flex max-h-full max-w-full items-center justify-center"
                 onClick={(e) => e.stopPropagation()}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -583,16 +583,16 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                   e.stopPropagation();
                   handleNextZoom();
                 }}
-                className="absolute right-0 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/40 bg-white/10 text-white transition-colors hover:bg-white/20 active:bg-white/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:right-2"
+                className="absolute right-0 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/30 bg-zinc-900/95 text-white transition-colors hover:bg-zinc-800 active:bg-zinc-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:right-2"
                 aria-label="Next photo"
               >
-                <ChevronRight aria-hidden="true" className="h-5 w-5" />
+                <ChevronRight aria-hidden="true" className="h-4 w-4" />
               </button>
             </div>
 
             {/* Bottom Caption Info */}
             <div
-              className="w-full max-w-3xl space-y-2 pb-1 text-center text-white/90"
+              className="w-full max-w-3xl space-y-2 pb-1 text-center text-xs leading-relaxed text-white/90 sm:text-sm"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex flex-wrap items-center justify-center gap-2">
@@ -602,7 +602,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                   disabled={zoomLevel <= 1}
                   aria-label="Zoom out"
                   title="Zoom out (minus key)"
-                  className="flex h-11 w-11 items-center justify-center rounded-md border border-white/40 bg-white/10 text-white transition-colors hover:bg-white/20 active:bg-white/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex h-11 w-11 items-center justify-center rounded-md border border-white/30 bg-zinc-900/95 text-white transition-colors hover:bg-zinc-800 active:bg-zinc-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ZoomOut aria-hidden="true" className="h-4 w-4" />
                 </button>
@@ -615,7 +615,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                   disabled={zoomLevel >= 4}
                   aria-label="Zoom in"
                   title="Zoom in (plus key)"
-                  className="flex h-11 w-11 items-center justify-center rounded-md border border-white/40 bg-white/10 text-white transition-colors hover:bg-white/20 active:bg-white/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex h-11 w-11 items-center justify-center rounded-md border border-white/30 bg-zinc-900/95 text-white transition-colors hover:bg-zinc-800 active:bg-zinc-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ZoomIn aria-hidden="true" className="h-4 w-4" />
                 </button>
@@ -624,7 +624,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                   onClick={rotatePhoto}
                   aria-label="Rotate photo 90 degrees clockwise"
                   title="Rotate photo (R key)"
-                  className="flex h-11 items-center justify-center gap-2 rounded-md border border-white/40 bg-white/10 px-3 text-xs text-white transition-colors hover:bg-white/20 active:bg-white/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  className="flex h-11 items-center justify-center gap-1.5 rounded-md border border-white/30 bg-zinc-900/95 px-2.5 text-xs text-white transition-colors hover:bg-zinc-800 active:bg-zinc-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
                   <RotateCw aria-hidden="true" className="h-4 w-4" />
                   <span>Rotate</span>
@@ -634,7 +634,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                   onClick={resetViewerTransform}
                   disabled={zoomLevel === 1 && rotation === 0}
                   title="Reset view (0 key)"
-                  className="flex h-11 items-center justify-center rounded-md border border-white/40 bg-white/10 px-3 text-xs text-white transition-colors hover:bg-white/20 active:bg-white/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex h-11 items-center justify-center rounded-md border border-white/30 bg-zinc-900/95 px-2.5 text-xs text-white transition-colors hover:bg-zinc-800 active:bg-zinc-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Fit
                 </button>
