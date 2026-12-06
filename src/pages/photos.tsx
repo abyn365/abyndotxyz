@@ -497,9 +497,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
             onPointerDown={showViewerControls}
             onFocusCapture={showViewerControls}
             className="fixed inset-0 z-50 flex flex-col items-center justify-between gap-2 overflow-x-hidden overflow-y-auto bg-black/98 px-[max(0.75rem,env(safe-area-inset-left))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] text-white backdrop-blur-md select-none sm:gap-3 sm:p-4"
-            onClick={(event) => {
-              if (event.target === event.currentTarget) setZoomIndex(null);
-            }}
+            onClick={() => setZoomIndex(null)}
           >
             {/* Top Toolbar */}
             <div className="flex w-full max-w-5xl items-center justify-between gap-2 text-white/85">
@@ -534,7 +532,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                   e.stopPropagation();
                   handlePrevZoom();
                 }}
-                className={`absolute left-0 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/30 bg-zinc-900/95 text-white transition-all duration-200 motion-reduce:transition-none hover:bg-zinc-800 active:bg-zinc-700 focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:left-2 ${
+                className={`absolute left-0 z-30 flex h-11 w-11 items-center justify-center rounded-full border border-white/30 bg-zinc-900/95 text-white transition-all duration-200 motion-reduce:transition-none hover:bg-zinc-800 active:bg-zinc-700 focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:left-2 ${
                   viewerControlsVisible
                     ? "opacity-100"
                     : "pointer-events-none opacity-0"
@@ -551,7 +549,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.95, opacity: 0 }}
                 transition={{ duration: prefersReducedMotion ? 0 : 0.2 }}
-                className="flex max-h-full max-w-full items-center justify-center"
+                className="relative z-0 isolate flex max-h-full max-w-full items-center justify-center"
                 onClick={(e) => e.stopPropagation()}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -617,7 +615,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                   e.stopPropagation();
                   handleNextZoom();
                 }}
-                className={`absolute right-0 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/30 bg-zinc-900/95 text-white transition-all duration-200 motion-reduce:transition-none hover:bg-zinc-800 active:bg-zinc-700 focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:right-2 ${
+                className={`absolute right-0 z-30 flex h-11 w-11 items-center justify-center rounded-full border border-white/30 bg-zinc-900/95 text-white transition-all duration-200 motion-reduce:transition-none hover:bg-zinc-800 active:bg-zinc-700 focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:right-2 ${
                   viewerControlsVisible
                     ? "opacity-100"
                     : "pointer-events-none opacity-0"
@@ -630,11 +628,20 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
 
             {/* Bottom Caption Info */}
             <div
-              className="w-full max-w-3xl space-y-2 pb-1 text-center text-xs leading-relaxed text-white/90 sm:text-sm"
-              onClick={(e) => e.stopPropagation()}
+              className="relative z-20 w-full max-w-3xl space-y-2 pb-1 text-center text-xs leading-relaxed text-white/90 sm:text-sm"
+              onClick={(event) => {
+                if (
+                  event.target instanceof Element &&
+                  event.target.closest("button")
+                ) {
+                  event.stopPropagation();
+                  return;
+                }
+                setZoomIndex(null);
+              }}
             >
               <div
-                className={`flex flex-wrap items-center justify-center gap-2 transition-all duration-200 motion-reduce:transition-none focus-within:pointer-events-auto focus-within:opacity-100 ${
+                className={`relative z-30 flex flex-wrap items-center justify-center gap-2 transition-all duration-200 motion-reduce:transition-none focus-within:pointer-events-auto focus-within:opacity-100 ${
                   viewerControlsVisible
                     ? "opacity-100"
                     : "pointer-events-none opacity-0"

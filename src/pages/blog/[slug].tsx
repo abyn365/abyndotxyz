@@ -574,6 +574,7 @@ export default function BlogPostPage({
                       }
                       className="h-11 w-12 cursor-pointer accent-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:w-16"
                       title="Adjust text size"
+                      style={{ accentColor: "var(--accent)" }}
                     />
                     <span className="text-[10px] font-semibold text-[var(--text-primary)]">
                       A
