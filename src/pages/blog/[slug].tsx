@@ -559,7 +559,7 @@ export default function BlogPostPage({
                 {/* Action Control Panel */}
                 <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
                   {/* Dynamic Text Scalar Slider */}
-                  <div className="flex select-none items-center gap-1.5 rounded-lg border border-white/5 bg-black/15 px-2 py-0.5 text-[8px] font-bold uppercase tracking-wider sm:px-2.5 sm:py-1">
+                  <div className="flex select-none items-center gap-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-2 text-xs sm:px-2.5">
                     <span className="text-[8px] text-neutral-500">A</span>
                     <input
                       id="post-text-size"
@@ -572,7 +572,7 @@ export default function BlogPostPage({
                       onChange={(e) =>
                         setTextSizeIndex(parseInt(e.target.value, 10))
                       }
-                      className="h-11 w-11 cursor-pointer appearance-none rounded-md bg-neutral-700 accent-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:w-14"
+                      className="h-11 w-12 cursor-pointer accent-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:w-16"
                       title="Adjust text size"
                     />
                     <span className="text-[10px] font-semibold text-[var(--text-primary)]">
@@ -585,16 +585,16 @@ export default function BlogPostPage({
                     type="button"
                     onClick={handleCopyPage}
                     aria-label={copied ? "Page copied" : "Copy page link"}
-                    className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-[var(--card-border)] bg-[var(--bg-secondary)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--card-bg)] hover:text-[var(--text-primary)] sm:px-3"
+                    className="flex h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--card-border)] bg-transparent px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)]"
                   >
                     {copied ? (
                       <>
-                        <Check className="h-4 w-4 text-green-400" />
+                        <Check className="h-3.5 w-3.5 text-green-400" />
                         <span className="hidden sm:inline">Copied</span>
                       </>
                     ) : (
                       <>
-                        <Copy className="h-4 w-4" />
+                        <Copy className="h-3.5 w-3.5" />
                         <span className="hidden sm:inline">Copy page</span>
                       </>
                     )}

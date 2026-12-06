@@ -1094,8 +1094,8 @@ export default function AdminDashboard() {
         <title>Admin Dashboard · abyn</title>
       </Head>
 
-      <main className="relative min-h-screen pb-16">
-        <div className="mx-auto max-w-4xl px-4 pt-12 sm:px-6 lg:px-8">
+      <main className="relative min-h-screen min-w-0 pb-16">
+        <div className="mx-auto w-full max-w-4xl min-w-0 px-4 pt-8 sm:px-6 sm:pt-12 lg:px-8">
           {/* Header */}
           <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -1116,13 +1116,13 @@ export default function AdminDashboard() {
           </div>
 
           {/* Navigation Tabs */}
-          <div className="mb-6 flex gap-6 border-b border-[var(--card-border)]">
+          <div className="-mx-4 mb-6 flex min-w-0 gap-4 overflow-x-auto overscroll-x-contain border-b border-[var(--card-border)] px-4 sm:mx-0 sm:gap-6 sm:overflow-visible sm:px-0">
             <button
               onClick={() => {
                 setActiveTab("posts");
                 handleCloseEditor();
               }}
-              className={`pb-2.5 text-xs font-bold uppercase tracking-wider ${
+              className={`min-h-11 shrink-0 whitespace-nowrap pb-2.5 text-xs font-bold uppercase tracking-wider ${
                 activeTab === "posts"
                   ? "border-b-2 border-[var(--accent)] text-[var(--text-primary)]"
                   : "text-[var(--text-secondary)]"
@@ -1136,7 +1136,7 @@ export default function AdminDashboard() {
                 handleCloseEditor();
                 fetchSystemStatus();
               }}
-              className={`pb-2.5 text-xs font-bold uppercase tracking-wider ${
+              className={`min-h-11 shrink-0 whitespace-nowrap pb-2.5 text-xs font-bold uppercase tracking-wider ${
                 activeTab === "status"
                   ? "border-b-2 border-[var(--accent)] text-[var(--text-primary)]"
                   : "text-[var(--text-secondary)]"
@@ -1149,7 +1149,7 @@ export default function AdminDashboard() {
                 setActiveTab("uploader");
                 handleCloseEditor();
               }}
-              className={`pb-2.5 text-xs font-bold uppercase tracking-wider ${
+              className={`min-h-11 shrink-0 whitespace-nowrap pb-2.5 text-xs font-bold uppercase tracking-wider ${
                 activeTab === "uploader"
                   ? "border-b-2 border-[var(--accent)] text-[var(--text-primary)]"
                   : "text-[var(--text-secondary)]"
@@ -1163,7 +1163,7 @@ export default function AdminDashboard() {
                 handleCloseEditor();
                 fetchModerationSettings();
               }}
-              className={`pb-2.5 text-xs font-bold uppercase tracking-wider ${
+              className={`min-h-11 shrink-0 whitespace-nowrap pb-2.5 text-xs font-bold uppercase tracking-wider ${
                 activeTab === "moderation"
                   ? "border-b-2 border-[var(--accent)] text-[var(--text-primary)]"
                   : "text-[var(--text-secondary)]"
@@ -1178,7 +1178,7 @@ export default function AdminDashboard() {
                 handleClosePhotoEditor();
                 fetchPhotos();
               }}
-              className={`pb-2.5 text-xs font-bold uppercase tracking-wider ${
+              className={`min-h-11 shrink-0 whitespace-nowrap pb-2.5 text-xs font-bold uppercase tracking-wider ${
                 activeTab === "photos"
                   ? "border-b-2 border-[var(--accent)] text-[var(--text-primary)]"
                   : "text-[var(--text-secondary)]"
@@ -1194,7 +1194,7 @@ export default function AdminDashboard() {
                 handleCloseBadgeEditor();
                 fetchBadges();
               }}
-              className={`pb-2.5 text-xs font-bold uppercase tracking-wider ${
+              className={`min-h-11 shrink-0 whitespace-nowrap pb-2.5 text-xs font-bold uppercase tracking-wider ${
                 activeTab === "badges"
                   ? "border-b-2 border-[var(--accent)] text-[var(--text-primary)]"
                   : "text-[var(--text-secondary)]"
@@ -1245,14 +1245,14 @@ export default function AdminDashboard() {
                       {posts.map((post) => (
                         <div
                           key={post.slug}
-                          className="flex items-center justify-between gap-4 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] p-4 transition-all hover:shadow-[var(--card-shadow)]"
+                          className="flex min-w-0 flex-col gap-3 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] p-4 transition-all hover:shadow-[var(--card-shadow)] sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                         >
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <h3 className="truncate font-display text-sm font-bold text-[var(--text-primary)]">
                                 {post.title}
                               </h3>
-                              <span className="font-mono text-[10px] text-[var(--text-secondary)]">
+                              <span className="break-all font-mono text-[10px] text-[var(--text-secondary)]">
                                 ({post.slug})
                               </span>
                               {post.published ? (
@@ -1270,17 +1270,19 @@ export default function AdminDashboard() {
                             </p>
                           </div>
 
-                          <div className="flex shrink-0 items-center gap-1.5">
+                          <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-auto">
                             <button
                               onClick={() => handleOpenEdit(post)}
-                              className="rounded-lg border border-[var(--card-border)] bg-black/10 p-1.5 text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+                              aria-label="Edit post"
+                              className="flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--card-border)] bg-black/10 text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
                               title="Edit post"
                             >
                               <Edit className="h-3.5 w-3.5" />
                             </button>
                             <button
                               onClick={() => handleDeletePost(post.slug)}
-                              className="rounded-lg border border-red-500/10 bg-red-500/5 p-1.5 text-red-400 transition-colors hover:bg-red-500/10"
+                              aria-label="Delete post"
+                              className="flex h-11 w-11 items-center justify-center rounded-lg border border-red-500/10 bg-red-500/5 text-red-400 transition-colors hover:bg-red-500/10"
                               title="Delete post"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -1295,7 +1297,7 @@ export default function AdminDashboard() {
                 <motion.div
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="space-y-5 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] p-6"
+                  className="space-y-5 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] p-4 sm:p-6"
                 >
                   <div className="flex items-center justify-between border-b border-[var(--card-border)] pb-3">
                     <h2 className="font-display text-base font-bold text-[var(--text-primary)]">

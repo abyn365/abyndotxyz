@@ -91,10 +91,12 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
   const [zoomIndex, setZoomIndex] = useState<number | null>(null);
   const [zoomLevel, setZoomLevel] = useState(1);
   const [rotation, setRotation] = useState(0);
+  const [viewerControlsVisible, setViewerControlsVisible] = useState(true);
   const viewerRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
   const imageRef = useRef<HTMLImageElement>(null);
+  const viewerControlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const zoomRef = useRef(1);
   const rotationRef = useRef(0);
   const panRef = useRef({ x: 0, y: 0 });
@@ -177,17 +179,42 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
 
   const isViewerOpen = zoomIndex !== null;
 
+  const showViewerControls = () => {
+    setViewerControlsVisible(true);
+    if (viewerControlsTimerRef.current) {
+      clearTimeout(viewerControlsTimerRef.current);
+    }
+    viewerControlsTimerRef.current = setTimeout(() => {
+      setViewerControlsVisible(false);
+      viewerControlsTimerRef.current = null;
+    }, 2500);
+  };
+
   useEffect(() => {
     if (!isViewerOpen) {
       lastTriggerRef.current?.focus();
+      setViewerControlsVisible(true);
+      if (viewerControlsTimerRef.current) {
+        clearTimeout(viewerControlsTimerRef.current);
+        viewerControlsTimerRef.current = null;
+      }
       return;
     }
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     closeButtonRef.current?.focus();
+    setViewerControlsVisible(true);
+    viewerControlsTimerRef.current = setTimeout(() => {
+      setViewerControlsVisible(false);
+      viewerControlsTimerRef.current = null;
+    }, 2500);
 
     return () => {
+      if (viewerControlsTimerRef.current) {
+        clearTimeout(viewerControlsTimerRef.current);
+        viewerControlsTimerRef.current = null;
+      }
       document.body.style.overflow = previousOverflow;
     };
   }, [isViewerOpen]);
@@ -466,6 +493,9 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
             aria-label="Photo viewer"
             tabIndex={-1}
             onKeyDown={handleViewerKeyDown}
+            onPointerMove={showViewerControls}
+            onPointerDown={showViewerControls}
+            onFocusCapture={showViewerControls}
             className="fixed inset-0 z-50 flex flex-col items-center justify-between gap-2 overflow-x-hidden overflow-y-auto bg-black/98 px-[max(0.75rem,env(safe-area-inset-left))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] text-white backdrop-blur-md select-none sm:gap-3 sm:p-4"
             onClick={(event) => {
               if (event.target === event.currentTarget) setZoomIndex(null);
@@ -504,7 +534,11 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                   e.stopPropagation();
                   handlePrevZoom();
                 }}
-                className="absolute left-0 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/30 bg-zinc-900/95 text-white transition-colors hover:bg-zinc-800 active:bg-zinc-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:left-2"
+                className={`absolute left-0 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/30 bg-zinc-900/95 text-white transition-all duration-200 motion-reduce:transition-none hover:bg-zinc-800 active:bg-zinc-700 focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:left-2 ${
+                  viewerControlsVisible
+                    ? "opacity-100"
+                    : "pointer-events-none opacity-0"
+                }`}
                 aria-label="Previous photo"
               >
                 <ChevronLeft aria-hidden="true" className="h-4 w-4" />
@@ -583,7 +617,11 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                   e.stopPropagation();
                   handleNextZoom();
                 }}
-                className="absolute right-0 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/30 bg-zinc-900/95 text-white transition-colors hover:bg-zinc-800 active:bg-zinc-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:right-2"
+                className={`absolute right-0 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/30 bg-zinc-900/95 text-white transition-all duration-200 motion-reduce:transition-none hover:bg-zinc-800 active:bg-zinc-700 focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:right-2 ${
+                  viewerControlsVisible
+                    ? "opacity-100"
+                    : "pointer-events-none opacity-0"
+                }`}
                 aria-label="Next photo"
               >
                 <ChevronRight aria-hidden="true" className="h-4 w-4" />
@@ -595,7 +633,13 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
               className="w-full max-w-3xl space-y-2 pb-1 text-center text-xs leading-relaxed text-white/90 sm:text-sm"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex flex-wrap items-center justify-center gap-2">
+              <div
+                className={`flex flex-wrap items-center justify-center gap-2 transition-all duration-200 motion-reduce:transition-none focus-within:pointer-events-auto focus-within:opacity-100 ${
+                  viewerControlsVisible
+                    ? "opacity-100"
+                    : "pointer-events-none opacity-0"
+                }`}
+              >
                 <button
                   type="button"
                   onClick={() => updateZoom(zoomLevel - 0.25)}
