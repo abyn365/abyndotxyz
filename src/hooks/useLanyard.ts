@@ -7,43 +7,109 @@ const LANYARD_SOCKET = "wss://api.lanyard.rest/socket";
 export function useLanyard(userId: string = DISCORD_ID) {
   const [presence, setPresence] = useState<LanyardPresence | null>(null);
   const [loading, setLoading] = useState(true);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
+  const [presenceState, setPresenceState] = useState<
+    "connecting" | "live" | "polling" | "stale" | "unavailable"
+  >("connecting");
 
   useEffect(() => {
     let socket: WebSocket | null = null;
     let heartbeat: NodeJS.Timeout | null = null;
+    let heartbeatSocket: WebSocket | null = null;
     let fallbackPoll: NodeJS.Timeout | null = null;
+    let reconnectTimeout: NodeJS.Timeout | null = null;
+    let reconnectAttempts = 0;
+    let disposed = false;
+    let pollInFlight = false;
+    let hasSuccessfulPresence = false;
+
+    const applyPresence = (
+      data: LanyardPresence,
+      source: "socket" | "poll"
+    ) => {
+      if (!data || typeof data.discord_status !== "string") return false;
+
+      hasSuccessfulPresence = true;
+      setPresence(data);
+      setLastUpdatedAt(Date.now());
+      setPresenceState(source === "socket" ? "live" : "polling");
+      setLoading(false);
+
+      if (source === "socket" && fallbackPoll) {
+        clearInterval(fallbackPoll);
+        fallbackPoll = null;
+      }
+      if (source === "socket") {
+        reconnectAttempts = 0;
+        if (reconnectTimeout) clearTimeout(reconnectTimeout);
+        reconnectTimeout = null;
+      }
+
+      return true;
+    };
 
     const fetchStatus = async () => {
+      if (pollInFlight || disposed) return;
+      pollInFlight = true;
       try {
-        const statusRes = await fetch(`https://api.lanyard.rest/v1/users/${userId}`);
+        const statusRes = await fetch(
+          `https://api.lanyard.rest/v1/users/${userId}`,
+          { signal: AbortSignal.timeout(25000) }
+        );
         const { success, data } = await statusRes.json();
-        if (success) {
-          setPresence(data);
-          setLoading(false);
+        if (!statusRes.ok || !success || !applyPresence(data, "poll")) {
+          throw new Error("Lanyard returned no current presence.");
         }
       } catch (error) {
         console.error("Failed to fetch activity data:", error);
+        setPresenceState(hasSuccessfulPresence ? "stale" : "unavailable");
         setLoading(false);
+      } finally {
+        pollInFlight = false;
       }
     };
 
-    const connect = () => {
-      try {
-        socket = new WebSocket(LANYARD_SOCKET);
+    const startPolling = () => {
+      setPresenceState("polling");
+      if (fallbackPoll) return;
 
-        socket.addEventListener("message", (event) => {
+      void fetchStatus();
+      fallbackPoll = setInterval(fetchStatus, 30000);
+    };
+
+    const scheduleReconnect = () => {
+      if (disposed || reconnectTimeout) return;
+      startPolling();
+      const delay = Math.min(1000 * 2 ** Math.min(reconnectAttempts, 6), 60000);
+      reconnectAttempts = Math.min(reconnectAttempts + 1, 6);
+      reconnectTimeout = setTimeout(() => {
+        reconnectTimeout = null;
+        connect();
+      }, delay);
+    };
+
+    const connect = () => {
+      if (disposed) return;
+      try {
+        const connection = new WebSocket(LANYARD_SOCKET);
+        socket = connection;
+
+        connection.addEventListener("message", (event) => {
+          if (socket !== connection) return;
           try {
             const payload = JSON.parse(event.data);
 
             if (payload.op === 1) {
               const heartbeatInterval = payload.d?.heartbeat_interval ?? 30000;
+              if (heartbeat) clearInterval(heartbeat);
+              heartbeatSocket = connection;
               heartbeat = setInterval(() => {
-                if (socket?.readyState === WebSocket.OPEN) {
-                  socket.send(JSON.stringify({ op: 3 }));
+                if (connection.readyState === WebSocket.OPEN) {
+                  connection.send(JSON.stringify({ op: 3 }));
                 }
               }, heartbeatInterval);
 
-              socket.send(
+              connection.send(
                 JSON.stringify({ op: 2, d: { subscribe_to_id: userId } })
               );
               return;
@@ -53,39 +119,48 @@ export function useLanyard(userId: string = DISCORD_ID) {
               payload.op === 0 &&
               ["INIT_STATE", "PRESENCE_UPDATE"].includes(payload.t)
             ) {
-              setPresence(payload.d);
-              setLoading(false);
+              applyPresence(payload.d, "socket");
             }
           } catch (e) {
             console.error("Failed to parse Lanyard WS message:", e);
           }
         });
 
-        socket.addEventListener("error", (e) => {
+        connection.addEventListener("error", (e) => {
+          if (socket !== connection) return;
           console.error("Lanyard socket error:", e);
-          fetchStatus();
+          scheduleReconnect();
+          connection.close();
         });
 
-        socket.addEventListener("close", () => {
-          if (heartbeat) clearInterval(heartbeat);
-          // Set up poll as fallback
-          fallbackPoll = setInterval(fetchStatus, 10000);
+        connection.addEventListener("close", () => {
+          if (heartbeatSocket === connection) {
+            if (heartbeat) clearInterval(heartbeat);
+            heartbeat = null;
+            heartbeatSocket = null;
+          }
+          if (socket === connection) {
+            socket = null;
+            scheduleReconnect();
+          }
         });
       } catch (error) {
         console.error("Failed to connect to Lanyard websocket:", error);
-        fetchStatus();
-        fallbackPoll = setInterval(fetchStatus, 10000);
+        scheduleReconnect();
       }
     };
 
     connect();
 
     return () => {
+      disposed = true;
       if (heartbeat) clearInterval(heartbeat);
+      heartbeatSocket = null;
       if (fallbackPoll) clearInterval(fallbackPoll);
+      if (reconnectTimeout) clearTimeout(reconnectTimeout);
       socket?.close();
     };
   }, [userId]);
 
-  return { presence, loading };
+  return { presence, loading, presenceState, lastUpdatedAt };
 }

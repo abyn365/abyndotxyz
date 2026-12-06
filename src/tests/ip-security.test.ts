@@ -39,6 +39,13 @@ class MemoryStatement implements D1PreparedStatement {
       return (this.database.cache.get(ip) as Row | undefined) || null;
     }
 
+    if (this.query.includes("FROM site_ip_security_lookups WHERE lookup_day = ? AND ip = ?")) {
+      const [day, ip] = this.values as [string, string];
+      return (this.database.lookupReservations.has(`${day}|${ip}`)
+        ? { reserved: 1 }
+        : null) as Row | null;
+    }
+
     if (this.query.includes("COUNT(*) AS total FROM site_ip_bans")) {
       return ({ total: this.database.bans.size } as Row);
     }
@@ -104,8 +111,12 @@ class MemoryStatement implements D1PreparedStatement {
   async run(): Promise<D1Result<unknown>> {
     if (this.query.startsWith("DELETE FROM site_ip_visits")) {
       const [before] = this.values as [number];
+      const previousLength = this.database.visits.length;
       this.database.visits = this.database.visits.filter((visit) => visit.visited_at >= before);
-      return { success: true, meta: { changes: 1 } };
+      return {
+        success: true,
+        meta: { changes: previousLength - this.database.visits.length },
+      };
     }
 
     if (this.query.startsWith("DELETE FROM site_ip_security_cache")) {
@@ -248,6 +259,7 @@ describe("IP security input normalization", () => {
     expect(ipSecurity.normalizeIp("127.0.0.01")).toBeNull();
     expect(ipSecurity.normalizeIp("192.0.2.1/24")).toBeNull();
     expect(ipSecurity.normalizeIp("not-an-ip")).toBeNull();
+    expect(ipSecurity.normalizeIp(123)).toBeNull();
   });
 
   test("stores only a same-site pathname, not query strings", () => {
@@ -258,6 +270,44 @@ describe("IP security input normalization", () => {
 });
 
 describe("IP security storage and lookups", () => {
+  test("prunes only visitor logs older than 30 days", async () => {
+    const now = Date.now();
+    const expiredVisit: VisitRow = {
+      id: 1,
+      ip: "192.0.2.30",
+      path: "/old",
+      visited_at: now - 30 * 24 * 60 * 60 * 1000 - 60_000,
+      lookup_status: "checked",
+      security: null,
+      location: null,
+      network: null,
+    };
+    const recentVisit: VisitRow = {
+      ...expiredVisit,
+      id: 2,
+      ip: "192.0.2.31",
+      path: "/recent",
+      visited_at: now - 60_000,
+    };
+    const bannedIp = "192.0.2.32";
+    database.visits.push(expiredVisit, recentVisit);
+    database.bans.set(bannedIp, {
+      ip: bannedIp,
+      reason: "keep ban",
+      created_at: now,
+      created_by: "admin",
+    });
+    database.cache.set("192.0.2.33", {
+      expires_at: now - 60_000,
+      data: JSON.stringify({ lookupStatus: "checked" }),
+    });
+
+    expect(await ipSecurity.pruneExpiredIpVisits()).toBe(1);
+    expect(database.visits).toEqual([recentVisit]);
+    expect(database.bans.has(bannedIp)).toBe(true);
+    expect(database.cache.has("192.0.2.33")).toBe(true);
+  });
+
   test("uses a cached security result without contacting VPNAPI", async () => {
     const expected = {
       lookupStatus: "checked",
@@ -323,6 +373,35 @@ describe("IP security storage and lookups", () => {
       lookupStatus: "checked",
       location: { city: "Yogyakarta" },
     });
+  });
+
+  test("reading visitor logs does not prune expired records", async () => {
+    const expiredVisit: VisitRow = {
+      id: 1,
+      ip: "192.0.2.12",
+      path: "/old",
+      visited_at: Date.now() - 31 * 24 * 60 * 60 * 1000,
+      lookup_status: "unavailable",
+      security: null,
+      location: null,
+      network: null,
+    };
+    database.visits.push(expiredVisit);
+
+    expect(await ipSecurity.getRecentIpVisits()).toEqual([]);
+    expect(database.visits).toEqual([expiredVisit]);
+  });
+
+  test("does not cache an unavailable result when another isolate owns the lookup", async () => {
+    const ip = "192.0.2.13";
+    const today = new Date().toISOString().slice(0, 10);
+    database.lookupReservations.add(`${today}|${ip}`);
+
+    await ipSecurity.recordIpVisit(ip, "/");
+
+    expect(vpnCalls).toBe(0);
+    expect(database.cache.has(ip)).toBe(false);
+    expect(database.visits[0]?.lookup_status).toBe("unavailable");
   });
 
   test("limits duplicate log entries and total daily writes", async () => {

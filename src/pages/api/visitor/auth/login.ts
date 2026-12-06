@@ -20,7 +20,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(403).json({ success: false, error: "Security check failed (CSRF). Please refresh." });
   }
 
-  const { username, password, token } = req.body;
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const { username, password, token } = body;
 
   if (typeof username !== "string" || !username || typeof password !== "string" || !password) {
     return res.status(400).json({ success: false, error: "Username and password are required" });

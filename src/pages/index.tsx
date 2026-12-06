@@ -25,6 +25,7 @@ import { useLanyard } from "../hooks/useLanyard";
 import useDiscordProfile from "../hooks/useDiscordProfile";
 import {
   DISCORD_ID,
+  describeDiscordActivity,
   hasActiveDiscordActivity,
   transformPresence,
 } from "../lib/discord";
@@ -213,7 +214,12 @@ const ROTATING_ROLES = ["Fullstack Dev", "Web & UI Designer", "Music Enthusiast"
 const BIO_TEXT = "";
 
 export default function Home() {
-  const { presence, loading: presenceLoading } = useLanyard(DISCORD_ID);
+  const {
+    presence,
+    loading: presenceLoading,
+    presenceState,
+    lastUpdatedAt: presenceUpdatedAt,
+  } = useLanyard(DISCORD_ID);
   const {
     data: profileData,
     error: profileRequestError,
@@ -753,15 +759,31 @@ export default function Home() {
 
   // Status variables
   const statusInfo = presence ? transformPresence(presence) : null;
-  const currentStatus = presence?.discord_status || "offline";
-  const statusColorClass = STATUS_COLORS[currentStatus];
+  const currentStatus = presence?.discord_status;
+  const statusColorClass =
+    (presenceState === "live" || presenceState === "polling") && currentStatus
+      ? STATUS_COLORS[currentStatus]
+      : "bg-neutral-500";
+  const presenceLabel =
+    presenceState === "unavailable"
+      ? "unavailable"
+      : presenceState === "stale"
+        ? `stale · last known ${currentStatus ? STATUS_TEXT[currentStatus] : "status"}`
+        : presenceState === "polling"
+          ? `polling · ${currentStatus ? STATUS_TEXT[currentStatus] : "checking"}`
+          : currentStatus
+            ? STATUS_TEXT[currentStatus]
+            : "checking";
+  const currentDiscordActivity =
+    (presenceState === "live" || presenceState === "polling") &&
+    hasActiveDiscordActivity(presence);
 
   // Custom Discord Banner Status evaluation (Type 4: Custom Status)
   const customStatus = presence?.activities?.find((act) => act.type === 4);
 
   // Active Device Icon with color matching the status
   const getDeviceIcon = () => {
-    if (currentStatus === "offline") return null;
+    if (!currentStatus || currentStatus === "offline") return null;
 
     let colorClass = "text-neutral-400";
     if (currentStatus === "online")
@@ -1225,7 +1247,7 @@ export default function Home() {
               <div className="flex items-center gap-1">
                 <span className={`inline-flex h-2 w-2 rounded-full ${statusColorClass}`} />
                 <span className="text-[10px] uppercase">
-                  {STATUS_TEXT[currentStatus]}
+                  {presenceLabel}
                 </span>
               </div>
               <div>
@@ -1241,7 +1263,12 @@ export default function Home() {
                 Checking Discord activity...
               </div>
             ) : (
-              <DiscordStatus status={statusInfo} />
+              <DiscordStatus
+                status={statusInfo}
+                discordStatus={currentStatus}
+                presenceState={presenceState}
+                presenceUpdatedAt={presenceUpdatedAt}
+              />
             )}
 
             {/* Recently Active list */}
@@ -1253,7 +1280,12 @@ export default function Home() {
             />
 
             <div className="rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] p-4">
-              <TimeWeather isDiscordActive={hasActiveDiscordActivity(presence)} />
+              <TimeWeather
+                isDiscordActive={currentDiscordActivity}
+                discordActivityDescription={
+                  currentDiscordActivity ? describeDiscordActivity(presence) : null
+                }
+              />
             </div>
           </div>
         )}
@@ -1370,6 +1402,12 @@ export default function Home() {
                               className="mt-1 min-h-11 w-full rounded border border-[var(--card-border)] bg-[var(--bg-primary)] px-2.5 py-1.5 text-sm text-[var(--text-primary)]"
                             />
                           </label>
+
+                          {visitorTab === "register" && (
+                            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                              Your IP will be logged to this account for security purpose.
+                            </p>
+                          )}
 
                           {!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && (
                             <p role="status" className="text-xs text-[var(--text-error)]">

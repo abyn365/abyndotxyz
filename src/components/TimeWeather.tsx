@@ -126,10 +126,28 @@ const formatLocationUpdatedAt = (timestamp?: string) => {
   }).format(date);
 };
 
+const isNormallyAwake = (hourDecimal: number) =>
+  hourDecimal >= 6 && hourDecimal < 22.5;
+
 export const shouldShowAwakeStatus = (
   hourDecimal: number,
   isDiscordActive: boolean
-) => isDiscordActive || (hourDecimal >= 6 && hourDecimal < 22.5);
+) => isDiscordActive || isNormallyAwake(hourDecimal);
+
+export const getAwakeStatusText = (
+  hourDecimal: number,
+  isDiscordActive: boolean,
+  discordActivityDescription?: string | null
+) => {
+  if (isDiscordActive && !isNormallyAwake(hourDecimal)) {
+    return discordActivityDescription
+      ? `I'm ${discordActivityDescription}, so I should be awake.`
+      : "I'm doing something on Discord, so I should be awake.";
+  }
+  return shouldShowAwakeStatus(hourDecimal, isDiscordActive)
+    ? "I'm probably awake right now."
+    : "I'm probably asleep right now.";
+};
 
 const getTimePartsInZone = (timeZone: string) => {
   const now = new Date();
@@ -177,12 +195,20 @@ const getTimePartsInZone = (timeZone: string) => {
   }
 };
 
-const TimeWeather = ({ isDiscordActive = false }: { isDiscordActive?: boolean }) => {
+const TimeWeather = ({
+  isDiscordActive = false,
+  discordActivityDescription,
+}: {
+  isDiscordActive?: boolean;
+  discordActivityDescription?: string | null;
+}) => {
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [loading, setLoading] = useState(true);
   const [timeText, setTimeText] = useState("");
   const [timeIsNight, setTimeIsNight] = useState(false);
-  const [isAwake, setIsAwake] = useState(true);
+  const [awakeStatusText, setAwakeStatusText] = useState(
+    "I'm probably awake right now."
+  );
 
   const timeZone = weather?.timezone || DEFAULT_TIMEZONE;
   const isNight = weather ? !weather.isDay : timeIsNight;
@@ -199,14 +225,20 @@ const TimeWeather = ({ isDiscordActive = false }: { isDiscordActive?: boolean })
 
       const hourDecimal = hour + minute / 60;
       setTimeIsNight(hourDecimal >= 18 || hourDecimal < 6);
-      setIsAwake(shouldShowAwakeStatus(hourDecimal, isDiscordActive));
+      setAwakeStatusText(
+        getAwakeStatusText(
+          hourDecimal,
+          isDiscordActive,
+          discordActivityDescription
+        )
+      );
     };
 
     updateTime();
     const interval = window.setInterval(updateTime, 1000);
 
     return () => window.clearInterval(interval);
-  }, [timeZone, isDiscordActive]);
+  }, [timeZone, isDiscordActive, discordActivityDescription]);
 
   useEffect(() => {
     let cancelled = false;
@@ -278,10 +310,7 @@ const TimeWeather = ({ isDiscordActive = false }: { isDiscordActive?: boolean })
           role="tooltip"
           className="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-max max-w-[calc(100vw-2rem)] origin-bottom-left scale-95 whitespace-normal rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-2.5 text-xs text-[var(--text-primary)] opacity-0 shadow-lg backdrop-blur-xl transition-all duration-200 group-hover:scale-100 group-hover:opacity-100 group-focus:scale-100 group-focus:opacity-100"
         >
-          I&apos;m{" "}
-          {isAwake
-            ? "probably awake right now."
-            : "probably asleep right now... 😴"}
+          {awakeStatusText}
         </span>
       </button>
 

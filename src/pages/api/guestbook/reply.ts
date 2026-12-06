@@ -21,6 +21,8 @@ interface GuestbookEntry {
   replies?: GuestbookReply[];
 }
 
+const MAX_GUESTBOOK_REPLIES = 100;
+
 function sanitize(str: string): string {
   return typeof str === "string" ? str.trim() : "";
 }
@@ -42,8 +44,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(401).json({ success: false, error: "You must be logged in to reply to entries" });
   }
 
-  const { messageId, message } = req.body;
-  if (!messageId || !message) {
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const { messageId, message } = body;
+  if (typeof messageId !== "string" || !messageId || typeof message !== "string" || !message) {
     return res.status(400).json({ success: false, error: "messageId and message are required" });
   }
 
@@ -82,17 +85,30 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     };
 
     let found = false;
+    let full = false;
     await kv.update<GuestbookEntry[]>(
       "guestbook",
-      (entries) => entries.map((entry) => {
-        if (entry.id !== messageId) return entry;
-        found = true;
-        return { ...entry, replies: [...(entry.replies || []), newReply] };
-      }),
+      (entries) => {
+        found = false;
+        full = false;
+        return entries.map((entry) => {
+          if (entry.id !== messageId) return entry;
+          found = true;
+          const replies = entry.replies || [];
+          if (replies.length >= MAX_GUESTBOOK_REPLIES) {
+            full = true;
+            return entry;
+          }
+          return { ...entry, replies: [...replies, newReply] };
+        });
+      },
       []
     );
     if (!found) {
       return res.status(404).json({ success: false, error: "Guestbook entry not found" });
+    }
+    if (full) {
+      return res.status(409).json({ success: false, error: "This guestbook entry has reached its reply limit." });
     }
 
     // Send Discord Webhook notification

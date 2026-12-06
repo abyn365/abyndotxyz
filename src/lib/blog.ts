@@ -118,7 +118,7 @@ export async function addComment(
   content: string,
   ownerId?: string,
   authorIp?: string | null
-): Promise<BlogComment> {
+): Promise<BlogComment | null> {
   const newComment: BlogComment = {
     id: crypto.randomUUID(),
     username,
@@ -128,13 +128,15 @@ export async function addComment(
     authorIp,
   };
 
-  await kv.update<BlogComment[]>(
+  const comments = await kv.update<BlogComment[]>(
     `blog:comments:${slug}`,
-    (comments) => [...comments, newComment].slice(-500),
+    (comments) => comments.length >= 500 ? comments : [...comments, newComment],
     []
   );
 
-  return newComment;
+  return comments.some((comment) => comment.id === newComment.id)
+    ? newComment
+    : null;
 }
 
 export async function deleteComment(slug: string, commentId: string): Promise<void> {

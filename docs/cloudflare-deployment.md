@@ -65,7 +65,7 @@ The script cannot retrieve or back up existing secret values. Keep your own secu
 
 The script does not create a Turnstile widget or obtain third-party credentials. Create the widget and have the keys ready before setup. See the [configuration reference](./configuration.md) for all required and optional values.
 
-`VPNAPI_API_KEY` is optional and is offered with the other optional Worker secrets. When configured, visitor page views are looked up once per IP per 24 hours (failed lookups retry after 5 minutes); VPN, proxy, Tor, and relay flags never create bans automatically. Visitor IPs and page paths older than 30 days are pruned on a new visit or when an admin opens the logs. IP bans are manual, exact-address bans and stay in effect until removed. Admin and auth routes remain accessible so an administrator can undo a ban.
+`VPNAPI_API_KEY` is optional and is offered with the other optional Worker secrets. When configured, visitor page views are looked up once per IP per UTC day. Failed results are cached for five minutes, but that IP is not looked up again until the next UTC day; VPN, proxy, Tor, and relay flags never create bans automatically. Visitor IPs and page paths older than 30 days are pruned on a new visit or through the admin prune action; opening the logs does not delete records. IP bans are manual, exact-address bans and stay in effect until removed. Admin and auth routes remain accessible so an administrator can undo a ban.
 
 Do not run `bun run deploy` as a substitute for setup on a new Worker. The setup command configures required admin and Turnstile secrets after the first deployment.
 

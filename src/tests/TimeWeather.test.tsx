@@ -1,7 +1,13 @@
 import { mock, describe, expect, it, beforeEach, afterEach } from "bun:test";
 import { render, screen, waitFor } from '@testing-library/react';
-import TimeWeather, { shouldShowAwakeStatus } from '../components/TimeWeather';
-import { hasActiveDiscordActivity } from '../lib/discord';
+import TimeWeather, {
+  getAwakeStatusText,
+  shouldShowAwakeStatus,
+} from '../components/TimeWeather';
+import {
+  describeDiscordActivity,
+  hasActiveDiscordActivity,
+} from '../lib/discord';
 
 const sample = {
   time: '2026-06-16T17:45',
@@ -42,6 +48,14 @@ describe('TimeWeather', () => {
 
     expect(shouldShowAwakeStatus(2, active)).toBe(true);
     expect(shouldShowAwakeStatus(2, false)).toBe(false);
+    expect(getAwakeStatusText(2, active)).toBe(
+      "I'm doing something on Discord, so I should be awake."
+    );
+    expect(getAwakeStatusText(2, active, "playing a game")).toBe(
+      "I'm playing a game, so I should be awake."
+    );
+    expect(getAwakeStatusText(14, active)).toBe("I'm probably awake right now.");
+    expect(getAwakeStatusText(2, false)).toBe("I'm probably asleep right now.");
     expect(
       hasActiveDiscordActivity({
         activities: [{ name: 'Custom Status', type: 4 }],
@@ -51,17 +65,46 @@ describe('TimeWeather', () => {
   });
 
   it('treats Spotify listening as an active Discord activity', () => {
+    const presence = {
+      activities: [],
+      spotify: {
+        album: 'Album',
+        album_art_url: '',
+        artist: 'Artist',
+        song: 'Song',
+      },
+    };
     expect(
-      hasActiveDiscordActivity({
-        activities: [],
-        spotify: {
-          album: 'Album',
-          album_art_url: '',
-          artist: 'Artist',
-          song: 'Song',
-        },
-      })
+      hasActiveDiscordActivity(presence)
     ).toBe(true);
+    expect(describeDiscordActivity(presence)).toBe('listening to Song');
+  });
+
+  it('describes the active Discord activity in the awake tooltip', () => {
+    expect(
+      describeDiscordActivity({
+        activities: [{ name: 'YouTube', type: 3 }],
+        spotify: null,
+      })
+    ).toBe('watching YouTube');
+    expect(
+      describeDiscordActivity({
+        activities: [{ name: 'Kindle', type: 0 }],
+        spotify: null,
+      })
+    ).toBe('reading on Kindle');
+    expect(
+      describeDiscordActivity({
+        activities: [{ name: 'Minecraft', type: 0 }],
+        spotify: null,
+      })
+    ).toBe('playing Minecraft');
+    expect(
+      describeDiscordActivity({
+        activities: [{ name: null as unknown as string, type: 0 }],
+        spotify: null,
+      })
+    ).toBeNull();
   });
 
   it('renders moon for time and weather when API reports isDay false (night)', async () => {

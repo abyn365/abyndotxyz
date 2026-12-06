@@ -58,7 +58,8 @@ export default async function handler(
   }
 
   if (req.method === "POST") {
-    const { name, message, token } = req.body;
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { name, message, token } = body;
 
     // 1. Resolve Session to check if logged in
     const session = await getVisitorSession(req);
@@ -171,11 +172,17 @@ export default async function handler(
         isAdmin: matchesAdminUsername(cleanName, await getSecret("ADMIN_USERNAME")),
       };
 
-      await kv.update<GuestbookEntry[]>(
+      const entries = await kv.update<GuestbookEntry[]>(
         "guestbook",
-        (entries) => [newEntry, ...entries].slice(0, 200),
+        (entries) => entries.length >= 200 ? entries : [newEntry, ...entries],
         []
       );
+      if (!entries.some((entry) => entry.id === newEntry.id)) {
+        return res.status(409).json({
+          success: false,
+          error: "The guestbook has reached its entry limit.",
+        });
+      }
 
       // Send Discord Webhook notification
       try {
@@ -246,21 +253,32 @@ export default async function handler(
       }
 
       try {
-        const entries = (await kv.get<GuestbookEntry[]>("guestbook")) || [];
-        const entry = entries.find((candidate) => candidate.id === id);
-        if (!entry) {
-          return res.status(404).json({ success: false, error: "Guestbook entry not found" });
-        }
-        if (!isCommunityEntryOwner(session, entry)) {
-          return res.status(403).json({ success: false, error: "You are not authorized to edit this entry" });
-        }
-
-        const updatedEntry = { ...entry, message: cleanMessage };
+        let found = false;
+        let authorized = false;
+        let updatedEntry: GuestbookEntry | undefined;
         await kv.update<GuestbookEntry[]>(
           "guestbook",
-          (current) => current.map((candidate) => candidate.id === id ? updatedEntry : candidate),
+          (current) => {
+            found = false;
+            authorized = false;
+            updatedEntry = undefined;
+            return current.map((candidate) => {
+              if (candidate.id !== id) return candidate;
+              found = true;
+              authorized = isCommunityEntryOwner(session, candidate);
+              if (!authorized) return candidate;
+              updatedEntry = { ...candidate, message: cleanMessage };
+              return updatedEntry;
+            });
+          },
           []
         );
+        if (!found) {
+          return res.status(404).json({ success: false, error: "Guestbook entry not found" });
+        }
+        if (!authorized || !updatedEntry) {
+          return res.status(403).json({ success: false, error: "You are not authorized to edit this entry" });
+        }
         return res.status(200).json({
           success: true,
           entry: toPublicCommunityEntry({

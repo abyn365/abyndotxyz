@@ -74,6 +74,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             : ""
         )
       );
+      if (!comment) {
+        return res.status(409).json({
+            success: false,
+            error: "This post has reached its comment limit.",
+        });
+      }
       const adminUsername = await getSecret("ADMIN_USERNAME");
 
       // Send Discord Webhook notification

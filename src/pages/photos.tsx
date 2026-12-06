@@ -29,6 +29,22 @@ interface Photo {
 
 const loadedImages = new Set<string>();
 
+export function getPhotoSwipeDirection(
+  deltaX: number,
+  deltaY: number,
+  isZoomed: boolean
+): "left" | "right" | null {
+  if (
+    isZoomed ||
+    Math.abs(deltaX) < 48 ||
+    Math.abs(deltaX) < Math.abs(deltaY) * 1.25
+  ) {
+    return null;
+  }
+
+  return deltaX < 0 ? "left" : "right";
+}
+
 function GalleryImage({
   photo,
   isMasonry,
@@ -100,6 +116,12 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
   const zoomRef = useRef(1);
   const rotationRef = useRef(0);
   const panRef = useRef({ x: 0, y: 0 });
+  const swipeRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+  } | null>(null);
+  const tapRef = useRef<{ time: number; x: number; y: number } | null>(null);
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -497,7 +519,15 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
             onPointerDown={showViewerControls}
             onFocusCapture={showViewerControls}
             className="fixed inset-0 z-50 flex flex-col items-center justify-between gap-2 overflow-x-hidden overflow-y-auto bg-black/98 px-[max(0.75rem,env(safe-area-inset-left))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] text-white backdrop-blur-md select-none sm:gap-3 sm:p-4"
-            onClick={() => setZoomIndex(null)}
+            onClick={(event) => {
+              if (
+                event.target instanceof Element &&
+                event.target.closest("img, button")
+              ) {
+                return;
+              }
+              setZoomIndex(null);
+            }}
           >
             {/* Top Toolbar */}
             <div className="flex w-full max-w-5xl items-center justify-between gap-2 text-white/85">
@@ -545,7 +575,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
               {/* Central Zoomed Image */}
               <motion.div
                 key={zoomIndex}
-                initial={{ scale: 0.95, opacity: 0 }}
+                initial={prefersReducedMotion ? false : { scale: 0.95, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.95, opacity: 0 }}
                 transition={{ duration: prefersReducedMotion ? 0 : 0.2 }}
@@ -557,24 +587,36 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                   ref={imageRef}
                   src={filteredPhotos[zoomIndex].url}
                   alt={filteredPhotos[zoomIndex].description || "Zoomed Photo"}
-                  className={`max-h-[56dvh] max-w-[calc(100vw-5.5rem)] touch-none select-none object-contain sm:max-h-[68dvh] sm:max-w-[80vw] ${
+                  className={`max-h-[56dvh] max-w-[calc(100vw-5.5rem)] select-none object-contain transition-transform duration-200 motion-reduce:transition-none sm:max-h-[68dvh] sm:max-w-[80vw] ${
                     zoomLevel > 1 ? "cursor-grab active:cursor-grabbing" : ""
                   }`}
                   style={{
+                    aspectRatio: filteredPhotos[zoomIndex].aspectRatio,
                     transform: `translate3d(${panRef.current.x}px, ${panRef.current.y}px, 0) rotate(${rotation}deg) scale(${zoomLevel})`,
                     touchAction: zoomLevel > 1 ? "none" : "pan-y",
                   }}
                   draggable={false}
                   onPointerDown={(event) => {
-                    if (zoomLevel <= 1 || event.button !== 0) return;
+                    if (!event.isPrimary || event.button !== 0) return;
+
                     event.currentTarget.setPointerCapture(event.pointerId);
-                    event.currentTarget.style.transition = "none";
-                    dragRef.current = {
+                    if (zoomRef.current > 1) {
+                      tapRef.current = null;
+                      event.currentTarget.style.transition = "none";
+                      dragRef.current = {
+                        pointerId: event.pointerId,
+                        startX: event.clientX,
+                        startY: event.clientY,
+                        startPanX: panRef.current.x,
+                        startPanY: panRef.current.y,
+                      };
+                      return;
+                    }
+
+                    swipeRef.current = {
                       pointerId: event.pointerId,
                       startX: event.clientX,
                       startY: event.clientY,
-                      startPanX: panRef.current.x,
-                      startPanY: panRef.current.y,
                     };
                   }}
                   onPointerMove={(event) => {
@@ -587,14 +629,64 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                     applyImageTransform();
                   }}
                   onPointerUp={(event) => {
-                    if (dragRef.current?.pointerId !== event.pointerId) return;
-                    dragRef.current = null;
-                    event.currentTarget.style.transition = prefersReducedMotion
-                      ? "none"
-                      : "transform 150ms ease-out";
-                    event.currentTarget.releasePointerCapture(event.pointerId);
+                    const drag = dragRef.current;
+                    if (drag?.pointerId === event.pointerId) {
+                      dragRef.current = null;
+                      event.currentTarget.style.transition = prefersReducedMotion
+                        ? "none"
+                        : "transform 150ms ease-out";
+                      event.currentTarget.releasePointerCapture(event.pointerId);
+                      return;
+                    }
+
+                    const swipe = swipeRef.current;
+                    if (!swipe || swipe.pointerId !== event.pointerId) return;
+                    swipeRef.current = null;
+
+                    const deltaX = event.clientX - swipe.startX;
+                    const deltaY = event.clientY - swipe.startY;
+                    const direction = getPhotoSwipeDirection(
+                      deltaX,
+                      deltaY,
+                      zoomRef.current > 1
+                    );
+
+                    if (direction) {
+                      tapRef.current = null;
+                      if (direction === "left") handleNextZoom();
+                      else handlePrevZoom();
+                      return;
+                    }
+
+                    if (Math.abs(deltaX) > 10 || Math.abs(deltaY) > 10) {
+                      tapRef.current = null;
+                      return;
+                    }
+
+                    const now = Date.now();
+                    const previousTap = tapRef.current;
+                    if (
+                      previousTap &&
+                      now - previousTap.time < 350 &&
+                      Math.hypot(
+                        event.clientX - previousTap.x,
+                        event.clientY - previousTap.y
+                      ) < 32
+                    ) {
+                      tapRef.current = null;
+                      updateZoom(2);
+                      return;
+                    }
+
+                    tapRef.current = {
+                      time: now,
+                      x: event.clientX,
+                      y: event.clientY,
+                    };
                   }}
                   onPointerCancel={(event) => {
+                    swipeRef.current = null;
+                    tapRef.current = null;
                     if (dragRef.current?.pointerId !== event.pointerId) return;
                     dragRef.current = null;
                     event.currentTarget.style.transition = prefersReducedMotion
@@ -627,19 +719,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
             </div>
 
             {/* Bottom Caption Info */}
-            <div
-              className="relative z-20 w-full max-w-3xl space-y-2 pb-1 text-center text-xs leading-relaxed text-white/90 sm:text-sm"
-              onClick={(event) => {
-                if (
-                  event.target instanceof Element &&
-                  event.target.closest("button")
-                ) {
-                  event.stopPropagation();
-                  return;
-                }
-                setZoomIndex(null);
-              }}
-            >
+            <div className="relative z-20 w-full max-w-3xl space-y-2 pb-1 text-center text-xs leading-relaxed text-white/90 sm:text-sm">
               <div
                 className={`relative z-30 flex flex-wrap items-center justify-center gap-2 transition-all duration-200 motion-reduce:transition-none focus-within:pointer-events-auto focus-within:opacity-100 ${
                   viewerControlsVisible
@@ -708,7 +788,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                 </div>
               )}
               <div className="pt-1 font-mono text-[10px] tracking-wider text-white/70">
-                {zoomIndex + 1} / {filteredPhotos.length} · Arrows browse, +/- zoom, R rotate, 0 fit
+                {zoomIndex + 1} / {filteredPhotos.length} · Swipe or arrows browse, double-tap/click zoom, +/- zoom, R rotate, 0 fit
               </div>
             </div>
           </motion.div>

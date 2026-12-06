@@ -28,6 +28,7 @@ import {
   FolderOpen,
   ChevronUp,
   ChevronDown,
+  RefreshCw,
 } from "lucide-react";
 import { PageFooter } from "../components/PageFooter";
 import { AdminBadge } from "../components/AdminBadge";
@@ -136,6 +137,9 @@ export default function AdminDashboard() {
   const [postsLoading, setPostsLoading] = useState(true);
   const [status, setStatus] = useState<SystemStatus>({});
   const [statusLoading, setStatusLoading] = useState(true);
+  const [discordProfileRefreshing, setDiscordProfileRefreshing] = useState(false);
+  const [discordProfileRefreshMessage, setDiscordProfileRefreshMessage] = useState("");
+  const [discordProfileRefreshError, setDiscordProfileRefreshError] = useState("");
 
   // Editor states
   const [editingPost, setEditingPost] = useState<BlogPost | null>(null);
@@ -207,6 +211,8 @@ export default function AdminDashboard() {
   const [ipBanPage, setIpBanPage] = useState({ page: 1, total: 0, totalPages: 1 });
   const [securityLoading, setSecurityLoading] = useState(false);
   const [securityError, setSecurityError] = useState("");
+  const [visitPruning, setVisitPruning] = useState(false);
+  const [visitPruneStatus, setVisitPruneStatus] = useState("");
   const [banIpInput, setBanIpInput] = useState("");
   const [banReasonInput, setBanReasonInput] = useState("");
   const [banSaving, setBanSaving] = useState(false);
@@ -499,6 +505,39 @@ export default function AdminDashboard() {
     } catch (error) {
       console.error("Failed to remove IP ban:", error);
       setSecurityError("Could not remove that ban. Refresh and try again.");
+    }
+  };
+
+  const handlePruneExpiredVisits = async () => {
+    if (
+      !confirm(
+        "Delete only visitor IP visit logs older than 30 days? Recent visit logs, IP bans, VPN cache, and comment or guestbook author IPs will remain."
+      )
+    ) {
+      return;
+    }
+
+    setVisitPruning(true);
+    setVisitPruneStatus("");
+    setSecurityError("");
+    try {
+      const res = await fetch("/api/admin/security", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json", "x-csrf-token": csrfToken },
+        body: JSON.stringify({ pruneExpired: true }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || `HTTP ${res.status}`);
+      const deleted = typeof data.deleted === "number" ? data.deleted : 0;
+      setVisitPruneStatus(
+        `Deleted ${deleted} expired visitor ${deleted === 1 ? "visit log" : "visit logs"}.`
+      );
+      await fetchIpSecurity();
+    } catch (error) {
+      console.error("Failed to prune expired visitor logs:", error);
+      setSecurityError("Could not delete expired visitor logs. Refresh and try again.");
+    } finally {
+      setVisitPruning(false);
     }
   };
 
@@ -867,6 +906,34 @@ export default function AdminDashboard() {
       console.error("Failed to load status details", e);
     } finally {
       setStatusLoading(false);
+    }
+  };
+
+  const handleDiscordProfileRefresh = async () => {
+    setDiscordProfileRefreshing(true);
+    setDiscordProfileRefreshMessage("");
+    setDiscordProfileRefreshError("");
+
+    try {
+      const res = await fetch("/api/discord-profile", {
+        method: "POST",
+        headers: { "x-csrf-token": csrfToken },
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+
+      setDiscordProfileRefreshMessage(
+        `Discord profile data refreshed at ${new Date(data.refreshedAt).toLocaleTimeString()}.`
+      );
+    } catch (error) {
+      console.error("Failed to refresh Discord profile data:", error);
+      setDiscordProfileRefreshError(
+        error instanceof Error ? error.message : "Could not refresh Discord profile data."
+      );
+    } finally {
+      setDiscordProfileRefreshing(false);
     }
   };
 
@@ -1617,17 +1684,49 @@ export default function AdminDashboard() {
           {/* TAB 2: SYSTEM HEALTH MONITOR */}
           {activeTab === "status" && (
             <div className="space-y-6">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <h2 className="flex items-center gap-1.5 text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                   <Activity className="h-4 w-4" /> Endpoint diagnostics
                 </h2>
                 <button
+                  type="button"
                   onClick={fetchSystemStatus}
-                  className="rounded-lg border border-[var(--card-border)] bg-black/10 px-3 py-1.5 text-xs font-bold text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+                  className="min-h-11 w-full rounded-lg border border-[var(--card-border)] bg-black/10 px-3 py-1.5 text-xs font-bold text-[var(--text-secondary)] transition-colors motion-reduce:transition-none hover:text-[var(--text-primary)] active:bg-black/20 sm:w-auto"
                 >
                   Refresh Health Checks
                 </button>
               </div>
+
+              <section className="flex flex-col gap-3 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] p-4 shadow-[var(--card-shadow)] sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 space-y-1">
+                  <h3 className="font-display text-sm font-bold text-[var(--text-primary)]">
+                    Discord profile cache
+                  </h3>
+                  <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                    Refresh profile, collectible, and profile effect data used by the site.
+                    Manual refreshes are limited to one per minute.
+                  </p>
+                  {discordProfileRefreshMessage && (
+                    <p role="status" aria-live="polite" className="text-xs text-green-400">
+                      {discordProfileRefreshMessage}
+                    </p>
+                  )}
+                  {discordProfileRefreshError && (
+                    <p role="alert" className="text-xs text-red-400">
+                      {discordProfileRefreshError}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleDiscordProfileRefresh()}
+                  disabled={discordProfileRefreshing}
+                  className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-lg border border-[var(--card-border)] bg-black/10 px-3 text-xs font-bold text-[var(--text-secondary)] transition-colors motion-reduce:transition-none hover:text-[var(--text-primary)] active:bg-black/20 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                >
+                  <RefreshCw aria-hidden="true" className="h-4 w-4" />
+                  {discordProfileRefreshing ? "Refreshing profile..." : "Refresh profile data"}
+                </button>
+              </section>
 
               {statusLoading ? (
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -2301,7 +2400,20 @@ export default function AdminDashboard() {
                   >
                     {securityLoading ? "Refreshing..." : "Refresh records"}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => void handlePruneExpiredVisits()}
+                    disabled={visitPruning}
+                    className="min-h-11 cursor-pointer rounded-lg border border-red-500/30 px-3 text-xs font-semibold text-red-400 transition-colors hover:bg-red-500/10 active:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {visitPruning ? "Deleting expired logs..." : "Prune expired visit logs"}
+                  </button>
                 </div>
+                {visitPruneStatus && (
+                  <p role="status" aria-live="polite" aria-atomic="true" className="text-sm text-[var(--text-secondary)]">
+                    {visitPruneStatus}
+                  </p>
+                )}
                 {securityError && (
                   <p role="alert" className="text-sm text-red-400">{securityError}</p>
                 )}

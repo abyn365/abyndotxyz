@@ -107,6 +107,45 @@ export const hasActiveDiscordActivity = (
       )
   );
 
+export const describeDiscordActivity = (
+  presence?: Pick<LanyardPresence, "activities" | "spotify"> | null
+): string | null => {
+  const song =
+      typeof presence?.spotify?.song === "string"
+        ? presence.spotify.song.trim()
+        : "";
+  if (presence?.spotify) {
+      return `listening to ${song || "music"}`;
+  }
+
+  const activity = presence?.activities?.find(
+      (candidate) =>
+        candidate.type !== 4 &&
+        typeof candidate.name === "string" &&
+        candidate.name.trim().length > 0 &&
+        !isPreMiDText(candidate.name)
+  );
+  if (!activity) return null;
+
+  const name = activity.name.trim();
+  const details =
+      typeof activity.details === "string" ? activity.details.trim() : "";
+  if (/\b(reading|books?|kindle|goodreads)\b/i.test(
+      `${name} ${details}`
+  )) {
+      return details ? `reading ${details}` : `reading on ${name}`;
+  }
+
+  const action = {
+      0: "playing",
+      1: "streaming",
+      2: "listening to",
+      3: "watching",
+      5: "competing in",
+  }[activity.type ?? -1] || "using";
+  return `${action} ${name}`;
+};
+
 export const transformPresence = (presence: LanyardPresence): StatusData => {
   const activity = getPrimaryActivity(presence.activities ?? []);
 

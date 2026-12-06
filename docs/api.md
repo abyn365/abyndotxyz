@@ -49,6 +49,12 @@ All four requests also require a valid CSRF token. Owner IDs and usernames are n
 
 Admin and visitor login endpoints accept five credential submissions per source IP in a fixed one-hour window. Further submissions return `429` with a `Retry-After` header; a successful login clears that IP's counter.
 
+`POST /api/visitor/auth/register` requires a server-verified Turnstile token and accepts at most five registration attempts per source IP in a fixed one-hour window. Further attempts return `429` with a `Retry-After` header. Passwords must be between 6 and 128 characters.
+
+Guestbook entries accept up to 100 replies. Further replies return `409`; existing replies are retained.
+
+Each blog post accepts up to 500 comments, and the guestbook accepts up to 200 entries. New comments or entries return `409` at capacity; existing content is retained.
+
 ## Visitor security and moderation
 
 | Route | Purpose | Access |
@@ -58,9 +64,11 @@ Admin and visitor login endpoints accept five credential submissions per source 
 | `DELETE /api/admin/community` | Deletes a guestbook entry or blog comment. | Admin session and CSRF token required. |
 | `GET /api/admin/security?page=N` | Lists recent visitor logs and one page of IP bans (25 per page). | Admin session required. |
 | `POST /api/admin/security` | Adds an exact IPv4 or IPv6 address ban. | Admin session and CSRF token required. |
-| `DELETE /api/admin/security` | Removes an exact IP address ban. | Admin session and CSRF token required. |
+| `DELETE /api/admin/security` | Removes an exact IP address ban or prunes visitor logs older than 30 days. | Admin session and CSRF token required. |
 
-Visitor logs keep the pathname without query strings, suppress the same IP/path for 15 minutes, and accept at most 1,000 writes per UTC day. The admin view groups unique paths by IP in visit order and shows the latest visit time and security result. Rows older than 30 days are pruned when a visit is recorded or an admin reads the logs, so cleanup can be delayed during inactivity. When configured, VPNAPI.io lookups are limited to one per IP per UTC day and 800 reservations per UTC day; these flags never create bans automatically. See [Environment and Worker configuration](./configuration.md) for retention, caching, and secret setup.
+Visitor logs keep the pathname without query strings, suppress the same IP/path for 15 minutes, and accept at most 1,000 writes per UTC day. The admin view groups unique paths by IP in visit order and shows the latest visit time and security result. Rows older than 30 days are pruned when a visit is recorded or an admin explicitly prunes them; reading the logs does not delete records. When configured, VPNAPI.io lookups are limited to one per IP per UTC day and 800 reservations per UTC day; these flags never create bans automatically. See [Environment and Worker configuration](./configuration.md) for retention, caching, and secret setup.
+
+To manually prune expired visit records, send `DELETE /api/admin/security` with `{"pruneExpired":true}`. This does not delete recent visits, IP bans, VPN cache entries, or author IPs on comments and guestbook entries. To remove an IP ban, send the same route with `{"ip":"203.0.113.1"}`.
 
 New guestbook entries and blog comments store the normalized `cf-connecting-ip` value as `authorIp` for admin moderation; an absent or invalid address is stored as null. Only `GET /api/admin/community` exposes `authorIp`; public community API responses omit it. Older guestbook entries and comments do not have a stored owner ID, so they cannot be edited or deleted by an owner. They are not attributed by username alone.
 
@@ -71,6 +79,8 @@ curl https://diri.pp.ua/api/discord-profile
 ```
 
 The route returns public profile fields used by the profile card, such as the display name, avatar, banner, nameplate, badges, connected accounts, and available profile metadata. It filters out private account fields and only retains approved public connection counters. It does not expose email addresses, phone numbers, or authentication fields.
+
+Admins can send `POST /api/discord-profile` with the admin session and CSRF token to fetch fresh profile data and replace the shared cache. Manual refreshes are limited to one per minute.
 
 The route caches data for 24 hours. DCDN profile data is not realtime, so the site does not poll it.
 

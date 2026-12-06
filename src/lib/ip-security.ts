@@ -118,7 +118,8 @@ function parseProviderResponse(value: unknown): Omit<IpSecurityData, "lookupStat
   };
 }
 
-export function normalizeIp(value: string): string | null {
+export function normalizeIp(value: unknown): string | null {
+  if (typeof value !== "string") return null;
   const ip = value.trim();
   if (!ip || ip.length > 45 || /[%\s/]/.test(ip)) return null;
 
@@ -198,6 +199,28 @@ async function fetchIpSecurity(ip: string): Promise<IpSecurityData> {
     "INSERT INTO site_ip_security_lookups (lookup_day, ip, reserved_at) SELECT ?, ?, ? WHERE (SELECT COUNT(*) FROM site_ip_security_lookups WHERE lookup_day = ?) < ? ON CONFLICT(lookup_day, ip) DO NOTHING"
   ).bind(day, ip, now, day, MAX_VPNAPI_LOOKUPS_PER_DAY).run();
   if (reservation.meta?.changes !== 1) {
+    const existingReservation = await DB.prepare(
+      "SELECT 1 AS reserved FROM site_ip_security_lookups WHERE lookup_day = ? AND ip = ?"
+    ).bind(day, ip).first<{ reserved: number }>();
+    if (existingReservation) {
+      const currentCache = await DB.prepare(
+        "SELECT expires_at, data FROM site_ip_security_cache WHERE ip = ?"
+      ).bind(ip).first<{ expires_at: number; data: string }>();
+      if (currentCache && currentCache.expires_at > now) {
+        try {
+          return JSON.parse(currentCache.data) as IpSecurityData;
+        } catch (error) {
+          console.error("[IP security] Cached VPNAPI response is invalid:", error);
+        }
+      }
+      return {
+        lookupStatus: "unavailable",
+        security: null,
+        location: null,
+        network: null,
+      };
+    }
+
     const unavailable: IpSecurityData = {
       lookupStatus: "unavailable",
       security: null,
@@ -289,6 +312,14 @@ export async function recordIpVisit(ip: string, path: string): Promise<void> {
   ).run();
 }
 
+export async function pruneExpiredIpVisits(): Promise<number> {
+  const { DB } = await getCloudflareBindings();
+  const result = await DB.prepare("DELETE FROM site_ip_visits WHERE visited_at < ?")
+    .bind(Date.now() - VISIT_RETENTION)
+    .run();
+  return result.meta?.changes ?? 0;
+}
+
 function parseJson<T>(value: string | null): T | null {
   if (!value) return null;
   try {
@@ -302,10 +333,6 @@ function parseJson<T>(value: string | null): T | null {
 export async function getRecentIpVisits(limit = 100): Promise<IpVisit[]> {
   const { DB } = await getCloudflareBindings();
   const now = Date.now();
-  await DB.batch([
-    DB.prepare("DELETE FROM site_ip_visits WHERE visited_at < ?").bind(now - VISIT_RETENTION),
-    DB.prepare("DELETE FROM site_ip_security_cache WHERE expires_at <= ?").bind(now),
-  ]);
   const rows = await DB.prepare(
     "SELECT id, ip, path, visited_at, lookup_status, security, location, network FROM site_ip_visits WHERE visited_at >= ? ORDER BY visited_at ASC, id ASC"
   ).bind(now - VISIT_RETENTION).all<{

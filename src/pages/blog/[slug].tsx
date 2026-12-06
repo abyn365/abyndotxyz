@@ -831,6 +831,12 @@ export default function BlogPostPage({
                             className="min-h-11 w-full rounded border border-[var(--card-border)] bg-black/10 px-2.5 py-2 text-sm text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                           />
 
+                          {visitorTab === "register" && (
+                            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                              Your IP will be logged to this account for security purpose.
+                            </p>
+                          )}
+
                           {!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && (
                             <p role="status" className="text-xs text-[var(--text-error)]">
                               Verification is currently unavailable.

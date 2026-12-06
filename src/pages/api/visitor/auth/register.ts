@@ -2,6 +2,13 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { kv } from "../../../../lib/kv";
 import { createVisitorSession, verifyCsrfRequest } from "../../../../lib/auth";
 import { hashPassword } from "../../../../lib/password";
+import {
+  LOGIN_ATTEMPT_WINDOW_SECONDS,
+  MAX_LOGIN_ATTEMPTS,
+  retryAfterSeconds,
+} from "../../../../lib/login-throttle";
+import { getSecret } from "../../../../lib/secrets";
+import { normalizeIp } from "../../../../lib/ip-security";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -14,9 +21,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(403).json({ success: false, error: "Security check failed (CSRF). Please refresh." });
   }
 
-  const { username, password } = req.body;
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const { username, password, token } = body;
 
-  if (!username || !password) {
+  if (typeof username !== "string" || !username || typeof password !== "string" || !password) {
     return res.status(400).json({ success: false, error: "Username and password are required" });
   }
 
@@ -30,8 +38,71 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ success: false, error: "Username can only contain alphanumeric characters, underscores, and hyphens" });
   }
 
-  if (password.length < 6) {
-    return res.status(400).json({ success: false, error: "Password must be at least 6 characters long" });
+  if (password.length < 6 || password.length > 128) {
+    return res.status(400).json({ success: false, error: "Password must be between 6 and 128 characters long" });
+  }
+
+  const rawIp =
+    (typeof req.headers["cf-connecting-ip"] === "string" && req.headers["cf-connecting-ip"]) ||
+    req.socket?.remoteAddress ||
+    "";
+  const ip = normalizeIp(rawIp) || "unknown";
+  let attempts: { value: number; expiresAt: number };
+  try {
+    attempts = await kv.increment(
+      `visitor_registration_attempts:${ip}`,
+      LOGIN_ATTEMPT_WINDOW_SECONDS
+    );
+  } catch (error) {
+    console.error("Could not check visitor registration rate limit:", error);
+    return res.status(503).json({ success: false, error: "Registration is temporarily unavailable" });
+  }
+  if (attempts.value > MAX_LOGIN_ATTEMPTS) {
+    res.setHeader("Retry-After", String(retryAfterSeconds(attempts.expiresAt)));
+    return res.status(429).json({
+      success: false,
+      error: "Too many registration attempts. Try again after the retry period.",
+    });
+  }
+
+  const turnstileSecret = await getSecret("TURNSTILE_SECRET_KEY");
+  if (!turnstileSecret) {
+    console.error("Visitor registration is unavailable because Turnstile is not configured.");
+    return res.status(503).json({ success: false, error: "Visitor registration is not configured" });
+  }
+
+  if (typeof token !== "string" || !token) {
+    return res.status(400).json({ success: false, error: "Security verification failed. Please try again." });
+  }
+
+  try {
+    const verifyRes = await fetch(
+      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: `secret=${encodeURIComponent(turnstileSecret)}&response=${encodeURIComponent(token)}`,
+      }
+    );
+    const verifyData: unknown = await verifyRes.json();
+    if (
+      !verifyRes.ok ||
+      typeof verifyData !== "object" ||
+      verifyData === null ||
+      !("success" in verifyData) ||
+      verifyData.success !== true
+    ) {
+      return res.status(400).json({
+        success: false,
+        error: "Security verification failed. Please try again.",
+      });
+    }
+  } catch (error) {
+    console.error("Visitor registration Turnstile verification failed:", error);
+    return res.status(503).json({
+      success: false,
+      error: "Security verification is temporarily unavailable.",
+    });
   }
 
   try {
@@ -53,8 +124,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (isBlockedName || containsBlockedWord) {
       return res.status(400).json({ success: false, error: "This username is reserved or contains blocked terms." });
     }
-    // 2. Check if username exists
-    const userExists = await kv.get<{ username: string; hash: string }>(`visitor:user:${cleanUsername}`);
+    const userKey = `visitor:user:${cleanUsername}`;
+    const userExists = await kv.get<{ username: string; hash: string }>(userKey);
     if (userExists) {
       return res.status(400).json({ success: false, error: "Username is already taken" });
     }
@@ -62,14 +133,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // 3. Hash password using the platform's Web Crypto implementation.
     const passwordHash = await hashPassword(password);
 
-    // 4. Save to database
+    // Atomically claim the username so concurrent registrations cannot overwrite it.
     const accountId = crypto.randomUUID();
-    await kv.set(`visitor:user:${cleanUsername}`, {
+    const user = await kv.getOrSet(userKey, () => ({
       username: cleanUsername,
       hash: passwordHash,
       accountId,
       createdAt: Date.now(),
-    });
+    }));
+    if (user.accountId !== accountId) {
+      return res.status(400).json({ success: false, error: "Username is already taken" });
+    }
 
     // 5. Establish Session
     await createVisitorSession(res, cleanUsername, accountId);

@@ -512,8 +512,14 @@ const SpotifyPanel = ({
 
 const DiscordStatus = ({
   status: providedStatus,
+  discordStatus,
+  presenceState,
+  presenceUpdatedAt,
 }: {
   status?: StatusData | null;
+  discordStatus?: LanyardPresence["discord_status"];
+  presenceState?: "connecting" | "live" | "polling" | "stale" | "unavailable";
+  presenceUpdatedAt?: number | null;
 }) => {
   const { theme } = useTheme();
   const [fetchedStatus, setFetchedStatus] = useState<StatusData | null>(null);
@@ -619,6 +625,24 @@ const DiscordStatus = ({
 
   const hasActivity = Boolean(status?.activity);
   const hasSpotify = Boolean(status?.spotify);
+  const freshnessLabel = presenceState
+    ? {
+        connecting: "Checking Discord",
+        live: "Live",
+        polling: "Polling",
+        stale: "Presence stale",
+        unavailable: "Presence unavailable",
+      }[presenceState]
+    : null;
+  const hasPresenceUpdate =
+    typeof presenceUpdatedAt === "number" &&
+    Number.isFinite(presenceUpdatedAt);
+  const formattedPresenceUpdate = hasPresenceUpdate
+    ? new Intl.DateTimeFormat(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(presenceUpdatedAt)
+    : null;
 
   return (
     <div className="w-full" style={{ perspective: "1000px" }}>
@@ -656,8 +680,30 @@ const DiscordStatus = ({
               <span className="text-sm font-medium">Discord activity</span>
             </div>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">
-              Not doing anything right now.
+              {presenceState === "unavailable"
+                ? "Could not verify Discord status."
+                : discordStatus === "offline"
+                  ? presenceState === "stale"
+                    ? "Last reported offline on Discord."
+                    : "Offline on Discord."
+                  : "Not doing anything right now."}
             </p>
+          </div>
+        ) : null}
+        {freshnessLabel ? (
+          <div
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 pt-1 text-xs text-[var(--text-secondary)]"
+            role="status"
+          >
+            <span>{freshnessLabel}</span>
+            {hasPresenceUpdate ? (
+              <span>
+                Last updated{" "}
+                <time dateTime={new Date(presenceUpdatedAt!).toISOString()}>
+                  {formattedPresenceUpdate}
+                </time>
+              </span>
+            ) : null}
           </div>
         ) : null}
       </motion.div>

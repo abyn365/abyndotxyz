@@ -18,6 +18,6 @@ The admin dashboard includes content moderation, visitor IP logs, and manual IP 
 
 ## Storage and deployment
 
-D1 stores application data, cache entries, visitor IP logs, cached VPNAPI.io results, and manual IP bans. Visitor log cleanup is opportunistic: rows older than 30 days are deleted when another visit is recorded or an admin opens the log, so old rows can remain longer during inactivity. Blog uploads live in the private `mine` R2 bucket and load through `/api/media/`.
+D1 stores application data, cache entries, visitor IP logs, cached VPNAPI.io results, and manual IP bans. Rows older than 30 days are removed when a visit is recorded or an admin explicitly prunes the logs; opening the log does not delete records. Blog uploads live in the private `mine` R2 bucket and load through `/api/media/`.
 
 The site uses a dark-only theme. See the [deployment guide](../cloudflare-deployment.md) for local setup, Cloudflare resources, secrets, and deployment.

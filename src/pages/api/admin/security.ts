@@ -5,6 +5,7 @@ import {
   getIpBans,
   getRecentIpVisits,
   normalizeIp,
+  pruneExpiredIpVisits,
   removeIpBan,
 } from "../../../lib/ip-security";
 
@@ -44,6 +45,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   if (!(await verifyCsrfRequest(req))) {
     return res.status(403).json({ success: false, error: "Security check failed (CSRF). Please refresh." });
+  }
+
+  if (req.method === "DELETE" && req.body?.pruneExpired === true) {
+    try {
+      const deleted = await pruneExpiredIpVisits();
+      return res.status(200).json({ success: true, deleted });
+    } catch (error) {
+      console.error("[IP security] Failed to prune expired visitor logs:", error);
+      return res.status(500).json({ success: false, error: "Failed to prune expired visitor logs" });
+    }
   }
 
   const ip = normalizeIp(req.body?.ip);
