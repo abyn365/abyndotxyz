@@ -2431,7 +2431,11 @@ export default function AdminDashboard() {
                         No visits recorded yet. Records appear after a page is opened.
                       </p>
                     ) : (
-                      <ul className="max-h-[34rem] space-y-2 overflow-y-auto pr-1">
+                      <ul
+                        aria-label="Visitor IP records"
+                        tabIndex={0}
+                        className="max-h-[min(34rem,60vh)] min-w-0 space-y-2 overflow-y-auto overscroll-contain rounded-xl border border-[var(--card-border)] p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                      >
                         {ipVisits.map((visit) => {
                           const flagged = visit.security
                             ? Object.entries(visit.security)
