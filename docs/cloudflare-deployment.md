@@ -42,10 +42,26 @@ The command:
 
 1. Shows any uncommitted changes and asks whether to deploy the entire worktree.
 2. Lists the Cloudflare account's D1/R2 resources so you can confirm they match `wrangler.toml`.
-3. Collects the Turnstile keys and admin username/password. It hashes the admin password locally with PBKDF2-SHA-256 (100,000 iterations), the maximum supported by Workers Web Crypto.
-4. Runs lint, type-checking, tests, and the Cloudflare build.
-5. Asks before applying remote D1 migrations and deploying.
-6. Sets the required Worker secrets, then offers optional integration secrets one by one.
+3. Checks which Worker secrets already exist. Existing required and optional secrets are kept, because Wrangler cannot read their values back.
+4. Reuses `NEXT_PUBLIC_TURNSTILE_SITE_KEY` from the shell, `.env.local`, or `.env`. If it is not set, setup asks once and saves it to the ignored `.env.local` file.
+5. Prompts only for missing required Worker secrets. It hashes a newly entered admin password locally with PBKDF2-SHA-256 (100,000 iterations), the maximum supported by Workers Web Crypto.
+6. Runs lint, type-checking, tests, and the Cloudflare build.
+7. Asks before applying remote D1 migrations and deploying.
+8. Deploys, sets newly supplied required Worker secrets, then offers optional integrations that are not already configured.
+
+On later updates, run `bun run deploy:setup` again. To replace the existing admin password, opt in explicitly:
+
+```sh
+ROTATE_ADMIN_PASSWORD=1 bun run deploy:setup
+```
+
+To prompt to replace existing optional integration secrets as well:
+
+```sh
+REFRESH_OPTIONAL_SECRETS=1 bun run deploy:setup
+```
+
+The script cannot retrieve or back up existing secret values. Keep your own secure copy of any credentials before rotating them. If `ADMIN_PASSWORD_HASH` contains a hash made with the old 600,000-iteration setting, rotate it once with `ROTATE_ADMIN_PASSWORD=1`; the current Worker runtime supports up to 100,000 iterations.
 
 The script does not create a Turnstile widget or obtain third-party credentials. Create the widget and have the keys ready before setup. See the [configuration reference](./configuration.md) for all required and optional values.
 

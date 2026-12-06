@@ -16,6 +16,7 @@ import {
   Check,
 } from "lucide-react";
 import { PageFooter } from "../../components/PageFooter";
+import { getComments, getLikes, getPostBySlug } from "../../lib/blog";
 import { parseMarkdown } from "../../lib/markdown";
 
 interface BlogPost {
@@ -1011,7 +1012,6 @@ function getHeaders(content: string): HeaderItem[] {
 }
 
 export const getServerSideProps: GetServerSideProps = async ({ params }) => {
-  const { getPostBySlug, getLikes, getComments } = require("../../lib/blog");
   const slug = String(params?.slug || "");
   try {
     const post = await getPostBySlug(slug);
@@ -1030,6 +1030,7 @@ export const getServerSideProps: GetServerSideProps = async ({ params }) => {
       },
     };
   } catch (err) {
+    console.error(`Failed to load blog post "${slug}":`, err);
     return {
       props: {
         error: "Failed to load blog post",

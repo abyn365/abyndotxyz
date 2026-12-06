@@ -191,7 +191,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                 Gallery
               </h1>
               <p className="max-w-md text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
-                A curated visual diary of captures, design snaps, and miscellaneous moments.
+                A diary of captures, design snaps, and misc from my life.
               </p>
             </div>
 

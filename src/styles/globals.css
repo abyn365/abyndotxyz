@@ -595,12 +595,11 @@ html.has-entered .first-load-overlay {
 }
 
 .home-tabs {
-  border-radius: 1rem;
-  background: color-mix(in srgb, var(--bg-secondary) 74%, var(--card-bg));
+  background: transparent;
 }
 
 .home-panel {
-  border-radius: 1.5rem;
+  border-radius: 1rem;
 }
 
 .site-menu-button {

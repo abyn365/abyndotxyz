@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
-import { motion } from "framer-motion";
-import { Calendar, Clock, ArrowRight, EyeOff } from "lucide-react";
+import { Calendar, EyeOff } from "lucide-react";
 import { PageFooter } from "../../components/PageFooter";
 import { getPosts } from "../../lib/blog";
 import type { GetServerSideProps } from "next";
@@ -80,34 +79,25 @@ export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] 
     return matchesTag && matchesSearch;
   });
 
-  // Helper to estimate reading time (approx 200 words per minute)
-  const getReadingTime = (post: any) => {
-    const wordCount = (post.content || "").split(/\s+/).length || 50;
-    const time = Math.max(1, Math.round(wordCount / 200));
-    return `${time} min read`;
-  };
-
   return (
     <>
       <Head>
-        <title>Blog | Abyan</title>
-        <meta name="description" content="Thoughts, articles, and guides by abyn on programming, web development, and design." />
+        <title>Writing | Abyan</title>
+        <meta name="description" content="Notes on software engineering, security, and everyday life." />
       </Head>
 
       <main className="relative min-h-screen pb-16">
         <div className="mx-auto max-w-3xl px-4 pt-12 sm:px-6 lg:px-8">
-          {/* Header */}
-          <div className="mb-12 space-y-4">
+          <div className="mb-10 space-y-3">
             <h1 className="font-display text-4xl font-black tracking-tight text-[var(--text-primary)] sm:text-5xl">
-              Blog
+              Writing
             </h1>
             <p className="max-w-xl text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
-              Writing about software engineering, security, and random things in my life.
+              Notes on software engineering, security, and everyday life.
             </p>
           </div>
 
-          {/* Search & Tags Filtering */}
-          <div className="mb-8 space-y-4">
+          <div className="mb-8 space-y-3">
             <label
               htmlFor="post-search"
               className="mb-2 block text-sm font-medium text-[var(--text-primary)]"
@@ -120,7 +110,7 @@ export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] 
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Title, excerpt, or tag"
-              className="min-h-11 w-full rounded-md border border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)]"
+              className="min-h-11 w-full border-b border-[var(--card-border)] bg-transparent px-1 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)]"
             />
             {tagsList.length > 1 && (
               <div className="scrollbar-none flex flex-wrap gap-1.5 pt-1">
@@ -131,10 +121,10 @@ export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] 
                       key={tag}
                       onClick={() => setSelectedTag(tag)}
                       aria-pressed={active}
-                      className={`min-h-11 rounded-md px-3.5 text-xs font-semibold transition-colors ${
+                      className={`min-h-11 px-3 text-xs font-semibold transition-colors ${
                         active
-                          ? "bg-[var(--accent)] text-[var(--accent-text)]"
-                          : "border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-secondary)] hover:bg-[var(--card-bg-mix)] hover:text-[var(--text-primary)]"
+                          ? "text-[var(--accent)] underline underline-offset-4"
+                          : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                       }`}
                     >
                       {tag}
@@ -147,29 +137,41 @@ export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] 
 
           {/* Posts List */}
           {loading ? (
-            <div className="space-y-6">
+            <div
+              className="divide-y divide-[var(--card-border)] border-y border-[var(--card-border)]"
+              role="status"
+              aria-label="Loading posts"
+            >
+              <span className="sr-only">Loading posts</span>
               {[1, 2, 3].map((n) => (
-                <div
-                  key={n}
-                  className="animate-pulse rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] p-5 space-y-3"
-                >
-                  <div className="h-4 w-1/4 rounded bg-white/10" />
+                <div key={n} className="animate-pulse space-y-3 py-6">
+                  <div className="h-3 w-24 rounded bg-white/10" />
                   <div className="h-6 w-3/4 rounded bg-white/10" />
                   <div className="h-4 w-5/6 rounded bg-white/10" />
                 </div>
               ))}
             </div>
           ) : loadError ? (
-            <p className="rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] p-8 text-center text-sm text-[var(--text-secondary)]" role="alert">
-              Blog posts could not be loaded. Reload the page to try again.
-            </p>
+            <div
+              className="border-y border-[var(--card-border)] py-6 text-sm text-[var(--text-secondary)]"
+              role="alert"
+            >
+              <p>Blog posts could not be loaded.</p>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="mt-2 min-h-11 text-[var(--accent)] underline underline-offset-4 hover:text-[var(--text-primary)]"
+              >
+                Reload posts
+              </button>
+            </div>
           ) : filteredPosts.length === 0 ? (
-            <div className="rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] p-12 text-center text-sm text-[var(--text-secondary)] italic">
-              No matching blog posts found.
+            <div className="border-y border-[var(--card-border)] py-6 text-sm text-[var(--text-secondary)]">
+              {posts.length ? "No posts match those filters." : "No posts published yet."}
             </div>
           ) : (
-            <div className="grid gap-6">
-              {filteredPosts.map((post, idx) => {
+            <div className="divide-y divide-[var(--card-border)] border-y border-[var(--card-border)]">
+              {filteredPosts.map((post) => {
                 const date = new Date(post.createdAt).toLocaleDateString(undefined, {
                   month: "long",
                   day: "numeric",
@@ -177,89 +179,66 @@ export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] 
                 });
 
                 return (
-                  <motion.article
+                  <article
                     key={post.slug}
-                    initial={{ opacity: 0, y: 15 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.3, delay: idx * 0.08 }}
-                    className="group relative rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] p-5 transition-all flex flex-col md:flex-row gap-5 overflow-hidden"
-                    style={{
-                      transformStyle: "preserve-3d",
-                      willChange: "transform",
-                      boxShadow: "var(--card-shadow)",
-                    }}
+                    className="group relative grid gap-5 py-6 sm:grid-cols-[minmax(0,1fr)_10rem] sm:items-start"
                   >
-                    {/* Cover image if available */}
-                    {post.coverImage && (
-                      <div className="relative w-full md:w-40 h-28 rounded-lg overflow-hidden shrink-0 border border-[var(--card-border)] bg-black/10">
-                        <img
-                          src={post.coverImage}
-                          alt={post.title}
-                          width={160}
-                          height={112}
-                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                          loading="lazy"
-                        />
-                      </div>
-                    )}
-
-                    <div className="flex-1 flex flex-col justify-between">
-                      <div className="space-y-2">
-                        {/* Meta info & drafts tag */}
-                        <div className="flex items-center gap-3 text-xs text-[var(--text-secondary)]">
-                          <span className="flex items-center gap-1">
-                            <Calendar className="h-3.5 w-3.5" />
-                            {date}
+                    <div className="min-w-0">
+                      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--text-secondary)]">
+                        <time
+                          className="flex items-center gap-1"
+                          dateTime={new Date(post.createdAt).toISOString()}
+                        >
+                          <Calendar className="h-3.5 w-3.5" />
+                          {date}
+                        </time>
+                        {!post.published && (
+                          <span className="flex items-center gap-1 text-amber-400">
+                            <EyeOff className="h-3.5 w-3.5" /> Draft
                           </span>
-                          <span className="flex items-center gap-1">
-                            <Clock className="h-3.5 w-3.5" />
-                            {getReadingTime(post)}
-                          </span>
-                          {!post.published && (
-                            <span className="flex items-center gap-1 rounded bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-500 uppercase tracking-wider">
-                              <EyeOff className="h-2.5 w-2.5" /> Draft
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Title */}
-                        <h2 className="font-display text-lg font-bold text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors leading-snug">
-                          <Link href={`/blog/${post.slug}`}>
-                            <span className="absolute inset-0" aria-hidden="true" />
-                            {post.title}
-                          </Link>
-                        </h2>
-
-                        {/* Description */}
-                        <p className="text-xs sm:text-sm text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
-                          {post.description}
-                        </p>
-
-                        {/* Tags display */}
-                        {post.tags && post.tags.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5 pt-1 relative z-20">
-                            {post.tags.map((tag) => (
-                              <button
-                                key={tag}
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  setSelectedTag(tag);
-                                }}
-                                className="rounded bg-[var(--bg-secondary)] px-2 py-0.5 text-[10px] text-[var(--text-secondary)] font-medium hover:text-[var(--accent)] transition-colors"
-                              >
-                                #{tag}
-                              </button>
-                            ))}
-                          </div>
                         )}
                       </div>
 
-                      <div className="mt-4 flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors">
-                        Read post <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-1" />
-                      </div>
+                      <h2 className="font-display text-xl font-bold leading-snug text-[var(--text-primary)] transition-colors group-hover:text-[var(--accent)] sm:text-2xl">
+                        <Link href={`/blog/${post.slug}`}>
+                          <span className="absolute inset-0" aria-hidden="true" />
+                          {post.title}
+                        </Link>
+                      </h2>
+                      <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[var(--text-secondary)]">
+                        {post.description}
+                      </p>
+                      {post.tags && post.tags.length > 0 && (
+                        <div className="relative z-20 mt-2 flex flex-wrap gap-1">
+                          {post.tags.map((tag) => (
+                            <button
+                              key={tag}
+                              type="button"
+                              onClick={() => setSelectedTag(tag)}
+                              aria-pressed={selectedTag === tag}
+                              className={`min-h-11 px-2 text-xs transition-colors ${
+                                selectedTag === tag
+                                  ? "text-[var(--accent)]"
+                                  : "text-[var(--text-secondary)] hover:text-[var(--accent)]"
+                              }`}
+                            >
+                              #{tag}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  </motion.article>
+                    {post.coverImage && (
+                      <img
+                        src={post.coverImage}
+                        alt=""
+                        width={160}
+                        height={112}
+                        className="pointer-events-none relative z-10 aspect-[10/7] w-full object-cover sm:mt-1"
+                        loading="lazy"
+                      />
+                    )}
+                  </article>
                 );
               })}
             </div>

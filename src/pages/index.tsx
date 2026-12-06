@@ -1102,16 +1102,16 @@ export default function Home() {
         viewport={{ once: true, amount: 0.1 }}
         transition={{ duration: 0.35, ease: [0.25, 0.8, 0.25, 1] }}
       >
-      <div className="discord-glass-panel home-tabs mb-4 flex gap-1 border border-[var(--discord-card-border)] p-1">
+      <div className="home-tabs mb-4 flex gap-4 border-b border-[var(--discord-card-border)]">
         {(["activity", "projects", "guestbook"] as const).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
             aria-pressed={activeTab === tab}
-            className={`flex min-h-11 flex-1 items-center justify-center rounded-md px-2 text-xs font-semibold capitalize transition-colors duration-150 ${
+            className={`-mb-px flex min-h-11 items-center justify-center border-b-2 px-2 text-xs font-semibold capitalize transition-colors duration-150 ${
               activeTab === tab
-                ? "bg-[var(--accent)] text-[var(--accent-text)]"
-                : "text-[var(--discord-card-secondary)] hover:bg-[var(--discord-card-muted)] hover:text-[var(--discord-card-text)]"
+                ? "border-[var(--accent)] text-[var(--discord-card-text)]"
+                : "border-transparent text-[var(--discord-card-secondary)] hover:text-[var(--discord-card-text)]"
             }`}
           >
             {tab === "activity" ? "Activity status" : tab}
@@ -1127,7 +1127,7 @@ export default function Home() {
         {activeTab === "activity" && (
           <div id="now-playing" className="space-y-4 scroll-mt-24">
             <div className="flex items-center justify-between border-b border-[var(--discord-card-border)] pb-1">
-              <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--discord-card-secondary)]">
+              <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--discord-card-secondary)]">
                 <Activity className="h-3.5 w-3.5 text-[var(--discord-card-secondary)]" /> Current
                 Activity
               </h2>
