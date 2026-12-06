@@ -320,6 +320,17 @@ User-facing failures should always provide meaningful messages.
 
 ---
 
+## Portfolio Data & Cloudflare
+
+- Send a descriptive `User-Agent` with every GitHub REST API request.
+- When changing a cached API response's source or shape, bump its cache key or expire the old value so stale results do not mask the change.
+- Statically import server-side data helpers used by Pages Router `getServerSideProps`; log the underlying error and return a safe, useful visitor-facing error state.
+- Calculate blog reading-time estimates from the actual Markdown content rather than storing or inventing a fixed estimate.
+- The deployment setup preserves existing Worker secrets because Wrangler cannot read their values. Prompt only for missing secrets, and make rotation explicit.
+- `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is a public build-time value. Reuse it from the environment or ignored `.env.local`; never treat it as a Worker secret.
+
+---
+
 # Validation
 
 Every completed code change must be verified.
