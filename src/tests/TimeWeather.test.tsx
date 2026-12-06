@@ -127,6 +127,10 @@ describe('TimeWeather', () => {
 
     const location = await screen.findByRole('button', { name: 'Jakarta' });
     expect(location).toHaveAttribute('aria-describedby', 'location-tooltip');
+    expect(location.parentElement).toHaveClass('relative', 'inline-flex');
+    expect(location.parentElement).toContainElement(
+      document.getElementById('location-tooltip')
+    );
     expect(document.getElementById('location-tooltip')).toHaveClass(
       'max-w-[calc(100vw-2rem)]',
       'whitespace-normal'

@@ -1405,7 +1405,7 @@ export default function Home() {
 
                           {visitorTab === "register" && (
                             <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                              Your IP will be logged to this account for security purpose.
+                              Your IP address and browser user-agent may be logged for site security.
                             </p>
                           )}
 

@@ -6,6 +6,7 @@ const CACHE_TTL = DAY;
 const FAILED_CACHE_TTL = 5 * 60 * 1000;
 const VISIT_DUPLICATE_WINDOW = 15 * 60 * 1000;
 const MAX_VISITS_PER_DAY = 1000;
+const MAX_USER_AGENT_LENGTH = 512;
 const MAX_VPNAPI_LOOKUPS_PER_DAY = 800;
 const ipLookupDayCleanup = { day: "" };
 
@@ -39,6 +40,7 @@ export interface IpVisit extends IpSecurityData {
   id: number;
   ip: string;
   paths: string[];
+  userAgent: string | null;
   visitedAt: number;
 }
 
@@ -262,20 +264,26 @@ async function fetchIpSecurity(ip: string): Promise<IpSecurityData> {
   return data;
 }
 
-export async function recordIpVisit(ip: string, path: string): Promise<void> {
+export async function recordIpVisit(
+  ip: string,
+  path: string,
+  userAgent?: string | null
+): Promise<void> {
   const { DB } = await getCloudflareBindings();
   const now = Date.now();
+  const storedUserAgent = userAgent?.slice(0, MAX_USER_AGENT_LENGTH) || null;
   const dayStart = Date.UTC(
     new Date(now).getUTCFullYear(),
     new Date(now).getUTCMonth(),
     new Date(now).getUTCDate()
   );
   const inserted = await DB.prepare(
-    "INSERT INTO site_ip_visits (ip, path, visited_at, lookup_status, security, location, network) SELECT ?, ?, ?, 'unavailable', NULL, NULL, NULL WHERE (SELECT COUNT(*) FROM site_ip_visits WHERE visited_at >= ?) < ? AND NOT EXISTS (SELECT 1 FROM site_ip_visits WHERE ip = ? AND path = ? AND visited_at > ?) RETURNING id"
+    "INSERT INTO site_ip_visits (ip, path, visited_at, user_agent, lookup_status, security, location, network) SELECT ?, ?, ?, ?, 'unavailable', NULL, NULL, NULL WHERE (SELECT COUNT(*) FROM site_ip_visits WHERE visited_at >= ?) < ? AND NOT EXISTS (SELECT 1 FROM site_ip_visits WHERE ip = ? AND path = ? AND visited_at > ?) RETURNING id"
   ).bind(
     ip,
     path,
     now,
+    storedUserAgent,
     dayStart,
     MAX_VISITS_PER_DAY,
     ip,
@@ -334,47 +342,57 @@ export async function getRecentIpVisits(limit = 100): Promise<IpVisit[]> {
   const { DB } = await getCloudflareBindings();
   const now = Date.now();
   const rows = await DB.prepare(
-    "SELECT id, ip, path, visited_at, lookup_status, security, location, network FROM site_ip_visits WHERE visited_at >= ? ORDER BY visited_at ASC, id ASC"
+    "SELECT id, ip, path, visited_at, user_agent, lookup_status, security, location, network FROM site_ip_visits WHERE visited_at >= ? ORDER BY visited_at ASC, id ASC"
   ).bind(now - VISIT_RETENTION).all<{
     id: number;
     ip: string;
     path: string;
     visited_at: number;
+    user_agent: string | null;
     lookup_status: IpSecurityData["lookupStatus"];
     security: string | null;
     location: string | null;
     network: string | null;
   }>();
 
-  const grouped = new Map<string, IpVisit>();
+  const grouped = new Map<string, { visit: IpVisit; paths: Set<string> }>();
   for (const row of rows.results || []) {
-    const visit = grouped.get(row.ip);
-    if (!visit) {
+    const group = grouped.get(row.ip);
+    if (!group) {
       grouped.set(row.ip, {
-        id: row.id,
-        ip: row.ip,
-        paths: [row.path],
-        visitedAt: row.visited_at,
-        lookupStatus: row.lookup_status,
-        security: parseJson<IpSecurityData["security"]>(row.security),
-        location: parseJson<IpSecurityData["location"]>(row.location),
-        network: parseJson<IpSecurityData["network"]>(row.network),
+        visit: {
+          id: row.id,
+          ip: row.ip,
+          paths: [row.path],
+          userAgent: row.user_agent,
+          visitedAt: row.visited_at,
+          lookupStatus: row.lookup_status,
+          security: parseJson<IpSecurityData["security"]>(row.security),
+          location: parseJson<IpSecurityData["location"]>(row.location),
+          network: parseJson<IpSecurityData["network"]>(row.network),
+        },
+        paths: new Set([row.path]),
       });
       continue;
     }
 
-    if (!visit.paths.includes(row.path)) visit.paths.push(row.path);
-    if (row.visited_at >= visit.visitedAt) {
-      visit.id = row.id;
-      visit.visitedAt = row.visited_at;
-      visit.lookupStatus = row.lookup_status;
-      visit.security = parseJson<IpSecurityData["security"]>(row.security);
-      visit.location = parseJson<IpSecurityData["location"]>(row.location);
-      visit.network = parseJson<IpSecurityData["network"]>(row.network);
+    if (!group.paths.has(row.path)) {
+      group.paths.add(row.path);
+      group.visit.paths.push(row.path);
+    }
+    if (row.visited_at >= group.visit.visitedAt) {
+      group.visit.id = row.id;
+      group.visit.userAgent = row.user_agent;
+      group.visit.visitedAt = row.visited_at;
+      group.visit.lookupStatus = row.lookup_status;
+      group.visit.security = parseJson<IpSecurityData["security"]>(row.security);
+      group.visit.location = parseJson<IpSecurityData["location"]>(row.location);
+      group.visit.network = parseJson<IpSecurityData["network"]>(row.network);
     }
   }
 
   return [...grouped.values()]
+    .map(({ visit }) => visit)
     .sort((a, b) => b.visitedAt - a.visitedAt)
     .slice(0, limit);
 }

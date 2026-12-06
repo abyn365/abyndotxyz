@@ -12,7 +12,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    await recordIpVisit(ip, normalizeVisitPath(req.body?.path));
+    await recordIpVisit(
+      ip,
+      normalizeVisitPath(req.body?.path),
+      req.headers["user-agent"]?.toString()
+    );
     return res.status(204).end();
   } catch (error) {
     console.error("[IP security] Failed to record site visit:", error);

@@ -315,7 +315,7 @@ const TimeWeather = ({
       </button>
 
       {!loading && weather && (
-        <p className="relative">
+        <p>
           It&apos;s{" "}
           <span className="relative inline-flex items-center">
             <button
@@ -339,21 +339,23 @@ const TimeWeather = ({
             {weather.weatherDescription.toLowerCase()}
           </span>{" "}
           in{" "}
-          <button
-            type="button"
-            aria-describedby="location-tooltip"
-            className="peer/location inline-flex items-center font-semibold text-[var(--text-primary)]"
-          >
-            {weather.city}
-          </button>
-          .
-          <span
-            id="location-tooltip"
-            role="tooltip"
-            className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 hidden w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 whitespace-normal rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-2.5 text-center text-xs font-normal text-[var(--text-secondary)] shadow-lg backdrop-blur-xl peer-hover/location:block peer-focus/location:block"
-          >
-            {locationTooltip}
+          <span className="relative inline-flex">
+            <button
+              type="button"
+              aria-describedby="location-tooltip"
+              className="peer/location inline-flex items-center font-semibold text-[var(--text-primary)]"
+            >
+              {weather.city}
+            </button>
+            <span
+              id="location-tooltip"
+              role="tooltip"
+              className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 hidden w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 whitespace-normal rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-2.5 text-center text-xs font-normal text-[var(--text-secondary)] shadow-lg backdrop-blur-xl peer-hover/location:block peer-focus/location:block"
+            >
+              {locationTooltip}
+            </span>
           </span>
+          .
         </p>
       )}
     </div>

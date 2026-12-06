@@ -80,6 +80,7 @@ interface IpVisit {
   id: number;
   ip: string;
   paths: string[];
+  userAgent: string | null;
   visitedAt: number;
   lookupStatus: IpSecurityData["lookupStatus"];
   security: IpSecurityData["security"];
@@ -2577,6 +2578,11 @@ export default function AdminDashboard() {
                               <p className="break-all text-xs text-[var(--text-secondary)]">
                                 {visit.paths.join(" ; ")}
                               </p>
+                              {visit.userAgent && (
+                                <p className="break-all text-xs text-[var(--text-secondary)]">
+                                  User agent: {visit.userAgent}
+                                </p>
+                              )}
                               <p className="break-words text-xs text-[var(--text-secondary)]">
                                 {visit.lookupStatus === "checked"
                                   ? flagged.length

@@ -229,6 +229,7 @@ export async function sendDiscordWebhook(embed: DiscordEmbed): Promise<void> {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(3500),
     });
 
     if (!res.ok) {

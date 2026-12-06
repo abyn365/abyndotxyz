@@ -184,7 +184,8 @@ fi
 if confirm "Apply pending D1 migrations to the remote database first?"; then
   bunx wrangler d1 migrations apply DB --remote
 else
-  echo "Skipped remote migrations. Apply them separately if the database is not current."
+  echo "Deployment cancelled because pending D1 migrations must be applied first." >&2
+  exit 1
 fi
 
 bun run deploy

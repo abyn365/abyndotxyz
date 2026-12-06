@@ -46,7 +46,7 @@ The command:
 4. Reuses `NEXT_PUBLIC_TURNSTILE_SITE_KEY` from the shell, `.env.local`, or `.env`. If it is not set, setup asks once and saves it to the ignored `.env.local` file.
 5. Prompts only for missing required Worker secrets. It hashes a newly entered admin password locally with the project's PBKDF2-SHA-256 format (100,000 iterations).
 6. Runs lint, type-checking, tests, and the Cloudflare build.
-7. Asks before applying remote D1 migrations and deploying.
+7. Requires applying pending remote D1 migrations before deployment. Declining cancels the deployment.
 8. Deploys, sets newly supplied required Worker secrets, then offers optional integrations that are not already configured.
 
 On later updates, run `bun run deploy:setup` again. To replace the existing admin password, opt in explicitly:

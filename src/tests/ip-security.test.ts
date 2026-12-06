@@ -7,6 +7,7 @@ interface VisitRow {
   ip: string;
   path: string;
   visited_at: number;
+  user_agent: string | null;
   lookup_status: string;
   security: string | null;
   location: string | null;
@@ -57,8 +58,8 @@ class MemoryStatement implements D1PreparedStatement {
     }
 
     if (this.query.startsWith("INSERT INTO site_ip_visits") && this.query.includes("RETURNING id")) {
-      const [ip, path, visitedAt, dayStart, limit, duplicateIp, duplicatePath, after] =
-        this.values as [string, string, number, number, number, string, string, number];
+      const [ip, path, visitedAt, userAgent, dayStart, limit, duplicateIp, duplicatePath, after] =
+        this.values as [string, string, number, string | null, number, number, string, string, number];
       if (
         this.database.visits.filter((visit) => visit.visited_at >= dayStart).length >= limit ||
         this.database.visits.some(
@@ -76,6 +77,7 @@ class MemoryStatement implements D1PreparedStatement {
         ip,
         path,
         visited_at: visitedAt,
+        user_agent: userAgent,
         lookup_status: "unavailable",
         security: null,
         location: null,
@@ -277,6 +279,7 @@ describe("IP security storage and lookups", () => {
       ip: "192.0.2.30",
       path: "/old",
       visited_at: now - 30 * 24 * 60 * 60 * 1000 - 60_000,
+      user_agent: null,
       lookup_status: "checked",
       security: null,
       location: null,
@@ -327,6 +330,15 @@ describe("IP security storage and lookups", () => {
     expect(JSON.parse(database.visits[0]?.network || "null")).toEqual({ name: "Cached ISP" });
   });
 
+  test("stores a bounded user-agent value", async () => {
+    vpnApiKey = undefined;
+    const userAgent = "Browser ".repeat(100);
+
+    await ipSecurity.recordIpVisit("192.0.2.14", "/", userAgent);
+
+    expect(database.visits[0]?.user_agent).toBe(userAgent.slice(0, 512));
+  });
+
   test("groups paths by IP in visit order and uses the latest visit details", async () => {
     const ip = "192.0.2.11";
     const now = Date.now();
@@ -336,6 +348,7 @@ describe("IP security storage and lookups", () => {
         ip,
         path: "/",
         visited_at: now - 120_000,
+        user_agent: "Old browser",
         lookup_status: "unavailable",
         security: null,
         location: null,
@@ -346,6 +359,7 @@ describe("IP security storage and lookups", () => {
         ip,
         path: "/admin",
         visited_at: now - 60_000,
+        user_agent: "Admin browser",
         lookup_status: "checked",
         security: JSON.stringify({ vpn: false, proxy: false, tor: false, relay: false }),
         location: JSON.stringify({ city: "Yogyakarta" }),
@@ -356,6 +370,7 @@ describe("IP security storage and lookups", () => {
         ip,
         path: "/",
         visited_at: now,
+        user_agent: "Latest browser",
         lookup_status: "checked",
         security: JSON.stringify({ vpn: false, proxy: false, tor: false, relay: false }),
         location: JSON.stringify({ city: "Yogyakarta" }),
@@ -369,6 +384,7 @@ describe("IP security storage and lookups", () => {
       id: 3,
       ip,
       paths: ["/", "/admin"],
+      userAgent: "Latest browser",
       visitedAt: now,
       lookupStatus: "checked",
       location: { city: "Yogyakarta" },
@@ -381,6 +397,7 @@ describe("IP security storage and lookups", () => {
       ip: "192.0.2.12",
       path: "/old",
       visited_at: Date.now() - 31 * 24 * 60 * 60 * 1000,
+      user_agent: null,
       lookup_status: "unavailable",
       security: null,
       location: null,
