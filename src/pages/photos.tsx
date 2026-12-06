@@ -1,7 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import Head from "next/head";
-import { motion, AnimatePresence } from "framer-motion";
-import { Grid, Layers, X, ChevronLeft, ChevronRight, Calendar } from "lucide-react";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import {
+  Grid,
+  Layers,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Calendar,
+  RotateCw,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import { PageFooter } from "../components/PageFooter";
 import { getPhotos } from "../lib/photos";
 import type { GetServerSideProps } from "next";
@@ -61,6 +72,7 @@ function GalleryImage({
 
 
 export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[] }) {
+  const prefersReducedMotion = useReducedMotion();
   const [photos, setPhotos] = useState<Photo[]>(initialPhotos || []);
   const [loading, setLoading] = useState(!initialPhotos);
   const [loadError, setLoadError] = useState(false);
@@ -77,6 +89,22 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
 
   // Zoom Viewer states
   const [zoomIndex, setZoomIndex] = useState<number | null>(null);
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const [rotation, setRotation] = useState(0);
+  const viewerRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const zoomRef = useRef(1);
+  const rotationRef = useRef(0);
+  const panRef = useRef({ x: 0, y: 0 });
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startPanX: number;
+    startPanY: number;
+  } | null>(null);
 
   // Load layout setting on mount
   useEffect(() => {
@@ -147,20 +175,54 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
 
   const displayedPhotos = filteredPhotos.slice(0, visibleCount);
 
-  // Keyboard navigation for image zoom viewer
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (zoomIndex === null) return;
-      if (e.key === "Escape") setZoomIndex(null);
-      if (e.key === "ArrowLeft") handlePrevZoom();
-      if (e.key === "ArrowRight") handleNextZoom();
-    };
+  const isViewerOpen = zoomIndex !== null;
 
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [zoomIndex, filteredPhotos]);
+  useEffect(() => {
+    if (!isViewerOpen) {
+      lastTriggerRef.current?.focus();
+      return;
+    }
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeButtonRef.current?.focus();
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isViewerOpen]);
+
+  const applyImageTransform = () => {
+    if (!imageRef.current) return;
+    imageRef.current.style.transform = `translate3d(${panRef.current.x}px, ${panRef.current.y}px, 0) rotate(${rotationRef.current}deg) scale(${zoomRef.current})`;
+  };
+
+  const updateZoom = (value: number) => {
+    const nextZoom = Math.min(4, Math.max(1, value));
+    zoomRef.current = nextZoom;
+    setZoomLevel(nextZoom);
+    if (nextZoom === 1) panRef.current = { x: 0, y: 0 };
+    requestAnimationFrame(applyImageTransform);
+  };
+
+  const rotatePhoto = () => {
+    rotationRef.current = (rotationRef.current + 90) % 360;
+    setRotation(rotationRef.current);
+    requestAnimationFrame(applyImageTransform);
+  };
+
+  const resetViewerTransform = () => {
+    zoomRef.current = 1;
+    rotationRef.current = 0;
+    panRef.current = { x: 0, y: 0 };
+    dragRef.current = null;
+    setZoomLevel(1);
+    setRotation(0);
+    requestAnimationFrame(applyImageTransform);
+  };
 
   const handlePrevZoom = () => {
+    resetViewerTransform();
     setZoomIndex((prev) => {
       if (prev === null || prev === 0) return filteredPhotos.length - 1;
       return prev - 1;
@@ -168,10 +230,65 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
   };
 
   const handleNextZoom = () => {
+    resetViewerTransform();
     setZoomIndex((prev) => {
       if (prev === null || prev === filteredPhotos.length - 1) return 0;
       return prev + 1;
     });
+  };
+
+  const handleViewerKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (zoomIndex === null) return;
+
+    if (event.key === "Escape") {
+      setZoomIndex(null);
+      return;
+    }
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      handlePrevZoom();
+      return;
+    }
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      handleNextZoom();
+      return;
+    }
+    if (event.key === "+" || event.key === "=") {
+      event.preventDefault();
+      updateZoom(zoomRef.current + 0.25);
+      return;
+    }
+    if (event.key === "-") {
+      event.preventDefault();
+      updateZoom(zoomRef.current - 0.25);
+      return;
+    }
+    if (event.key.toLowerCase() === "r") {
+      rotatePhoto();
+      return;
+    }
+    if (event.key === "0") {
+      resetViewerTransform();
+      return;
+    }
+    if (event.key === "Tab") {
+      const buttons =
+        viewerRef.current?.querySelectorAll<HTMLButtonElement>(
+          "button:not([disabled])"
+        );
+      if (!buttons?.length) return;
+
+      const firstButton = buttons[0];
+      const lastButton = buttons[buttons.length - 1];
+      if (event.shiftKey && document.activeElement === firstButton) {
+        event.preventDefault();
+        lastButton.focus();
+      } else if (!event.shiftKey && document.activeElement === lastButton) {
+        event.preventDefault();
+        firstButton.focus();
+      }
+    }
   };
 
   return (
@@ -197,11 +314,17 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
 
             {/* Layout Toggle Button */}
             <button
+              type="button"
               onClick={handleToggleLayout}
+              aria-label={isMasonry ? "Switch to grid layout" : "Switch to masonry layout"}
               className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-secondary)] transition-all hover:bg-[var(--card-bg-mix)] hover:text-[var(--text-primary)] self-start sm:self-auto"
               title={isMasonry ? "Switch to Grid Layout" : "Switch to Masonry Layout"}
             >
-              {isMasonry ? <Grid className="h-4.5 w-4.5" /> : <Layers className="h-4.5 w-4.5" />}
+              {isMasonry ? (
+                <Grid aria-hidden="true" className="h-4.5 w-4.5" />
+              ) : (
+                <Layers aria-hidden="true" className="h-4.5 w-4.5" />
+              )}
             </button>
           </div>
 
@@ -213,11 +336,12 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                 return (
                   <button
                     key={tag}
+                    type="button"
                     onClick={() => {
                       setSelectedTag(tag);
                       setVisibleCount(12); // Reset page count on filter change
                     }}
-                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                    className={`min-h-11 shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition-all ${
                       active
                         ? "bg-[var(--accent)] text-[var(--accent-text)]"
                         : "border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-secondary)] hover:bg-[var(--card-bg-mix)] hover:text-[var(--text-primary)]"
@@ -266,13 +390,20 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                     type="button"
                     key={photo.id}
                     layout="position"
-                    initial={{ opacity: 0, y: 15 }}
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 15 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{
-                      default: { duration: 0.3, delay: (index % 6) * 0.05 },
-                      layout: { duration: 0.3 }
+                      default: {
+                        duration: prefersReducedMotion ? 0 : 0.3,
+                        delay: prefersReducedMotion ? 0 : (index % 6) * 0.05,
+                      },
+                      layout: { duration: prefersReducedMotion ? 0 : 0.3 },
                     }}
-                    onClick={() => setZoomIndex(filteredIndex)}
+                    onClick={(event) => {
+                      lastTriggerRef.current = event.currentTarget;
+                      resetViewerTransform();
+                      setZoomIndex(filteredIndex);
+                    }}
                     className={`group relative mb-4 inline-block cursor-zoom-in overflow-hidden rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] p-0 text-left transition-colors ${
                       isMasonry ? "inline-block w-full break-inside-avoid" : "aspect-square"
                     }`}
@@ -325,44 +456,58 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
       <AnimatePresence>
         {zoomIndex !== null && (
           <motion.div
-            initial={{ opacity: 0 }}
+            initial={prefersReducedMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-black/98 p-4 backdrop-blur-md select-none"
-            onClick={() => setZoomIndex(null)}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.2 }}
+            ref={viewerRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Photo viewer"
+            tabIndex={-1}
+            onKeyDown={handleViewerKeyDown}
+            className="fixed inset-0 z-50 flex flex-col items-center justify-between gap-2 overflow-x-hidden overflow-y-auto bg-black/98 px-[max(0.75rem,env(safe-area-inset-left))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] text-white backdrop-blur-md select-none sm:gap-3 sm:p-4"
+            onClick={(event) => {
+              if (event.target === event.currentTarget) setZoomIndex(null);
+            }}
           >
             {/* Top Toolbar */}
-            <div className="flex w-full items-center justify-between text-white/70 max-w-5xl">
-              <div className="flex items-center gap-2 font-mono text-[10px]">
-                <Calendar className="h-3.5 w-3.5" />
-                {new Date(filteredPhotos[zoomIndex].createdAt).toLocaleDateString(undefined, {
-                  month: "long",
-                  day: "numeric",
-                  year: "numeric",
-                })}
+            <div className="flex w-full max-w-5xl items-center justify-between gap-2 text-white/70">
+              <div className="flex min-w-0 items-center gap-2 font-mono text-[10px] sm:text-xs">
+                <Calendar aria-hidden="true" className="h-3.5 w-3.5" />
+                <span className="truncate">
+                  {new Date(filteredPhotos[zoomIndex].createdAt).toLocaleDateString(undefined, {
+                    month: "long",
+                    day: "numeric",
+                    year: "numeric",
+                  })}
+                </span>
               </div>
 
               <button
+                ref={closeButtonRef}
+                type="button"
                 onClick={() => setZoomIndex(null)}
                 aria-label="Close photo viewer"
-                className="flex h-11 w-11 items-center justify-center rounded-md bg-white/5 text-white transition-colors hover:bg-white/10"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-white/40 bg-white/5 text-white transition-colors hover:bg-white/10 active:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
-                <X className="h-4.5 w-4.5" />
+                <X aria-hidden="true" className="h-4.5 w-4.5" />
               </button>
             </div>
 
             {/* Main Lightbox Content */}
-            <div className="relative flex flex-1 w-full items-center justify-center max-w-5xl my-4">
+            <div className="relative my-1 flex min-h-0 w-full max-w-5xl flex-1 items-center justify-center sm:my-2">
               {/* Previous Button */}
               <button
+                type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   handlePrevZoom();
                 }}
-                className="absolute left-0 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/5 text-white transition-colors hover:bg-white/10"
+                className="absolute left-0 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/40 bg-white/10 text-white transition-colors hover:bg-white/20 active:bg-white/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:left-2"
                 aria-label="Previous photo"
               >
-                <ChevronLeft className="h-5 w-5" />
+                <ChevronLeft aria-hidden="true" className="h-5 w-5" />
               </button>
 
               {/* Central Zoomed Image */}
@@ -371,35 +516,131 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                 initial={{ scale: 0.95, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.95, opacity: 0 }}
-                transition={{ duration: 0.2 }}
-                className="max-h-[70vh] max-w-[85vw] overflow-hidden rounded-xl border border-white/10 bg-zinc-900 shadow-2xl flex items-center justify-center"
+                transition={{ duration: prefersReducedMotion ? 0 : 0.2 }}
+                className="flex max-h-full max-w-full items-center justify-center rounded-xl border border-white/10 bg-zinc-900 shadow-2xl"
                 onClick={(e) => e.stopPropagation()}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
+                  ref={imageRef}
                   src={filteredPhotos[zoomIndex].url}
                   alt={filteredPhotos[zoomIndex].description || "Zoomed Photo"}
-                  className="max-h-[70vh] max-w-full object-contain pointer-events-none"
+                  className={`max-h-[56dvh] max-w-[calc(100vw-5.5rem)] touch-none select-none object-contain sm:max-h-[68dvh] sm:max-w-[80vw] ${
+                    zoomLevel > 1 ? "cursor-grab active:cursor-grabbing" : ""
+                  }`}
+                  style={{
+                    transform: `translate3d(${panRef.current.x}px, ${panRef.current.y}px, 0) rotate(${rotation}deg) scale(${zoomLevel})`,
+                    touchAction: zoomLevel > 1 ? "none" : "pan-y",
+                  }}
+                  draggable={false}
+                  onPointerDown={(event) => {
+                    if (zoomLevel <= 1 || event.button !== 0) return;
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    event.currentTarget.style.transition = "none";
+                    dragRef.current = {
+                      pointerId: event.pointerId,
+                      startX: event.clientX,
+                      startY: event.clientY,
+                      startPanX: panRef.current.x,
+                      startPanY: panRef.current.y,
+                    };
+                  }}
+                  onPointerMove={(event) => {
+                    const drag = dragRef.current;
+                    if (!drag || drag.pointerId !== event.pointerId) return;
+                    panRef.current = {
+                      x: drag.startPanX + event.clientX - drag.startX,
+                      y: drag.startPanY + event.clientY - drag.startY,
+                    };
+                    applyImageTransform();
+                  }}
+                  onPointerUp={(event) => {
+                    if (dragRef.current?.pointerId !== event.pointerId) return;
+                    dragRef.current = null;
+                    event.currentTarget.style.transition = prefersReducedMotion
+                      ? "none"
+                      : "transform 150ms ease-out";
+                    event.currentTarget.releasePointerCapture(event.pointerId);
+                  }}
+                  onPointerCancel={(event) => {
+                    if (dragRef.current?.pointerId !== event.pointerId) return;
+                    dragRef.current = null;
+                    event.currentTarget.style.transition = prefersReducedMotion
+                      ? "none"
+                      : "transform 150ms ease-out";
+                  }}
+                  onWheel={(event) => {
+                    event.preventDefault();
+                    updateZoom(zoomRef.current + (event.deltaY < 0 ? 0.25 : -0.25));
+                  }}
                 />
               </motion.div>
 
               {/* Next Button */}
               <button
+                type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   handleNextZoom();
                 }}
-                className="absolute right-0 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/5 text-white transition-colors hover:bg-white/10"
+                className="absolute right-0 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/40 bg-white/10 text-white transition-colors hover:bg-white/20 active:bg-white/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:right-2"
                 aria-label="Next photo"
               >
-                <ChevronRight className="h-5 w-5" />
+                <ChevronRight aria-hidden="true" className="h-5 w-5" />
               </button>
             </div>
 
             {/* Bottom Caption Info */}
-            <div className="w-full max-w-3xl text-center pb-4 text-white/90 space-y-2" onClick={(e) => e.stopPropagation()}>
+            <div
+              className="w-full max-w-3xl space-y-2 pb-1 text-center text-white/90"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => updateZoom(zoomLevel - 0.25)}
+                  disabled={zoomLevel <= 1}
+                  aria-label="Zoom out"
+                  title="Zoom out (minus key)"
+                  className="flex h-11 w-11 items-center justify-center rounded-md border border-white/40 bg-white/10 text-white transition-colors hover:bg-white/20 active:bg-white/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ZoomOut aria-hidden="true" className="h-4 w-4" />
+                </button>
+                <span className="min-w-12 text-xs font-mono tabular-nums" aria-live="polite">
+                  {Math.round(zoomLevel * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updateZoom(zoomLevel + 0.25)}
+                  disabled={zoomLevel >= 4}
+                  aria-label="Zoom in"
+                  title="Zoom in (plus key)"
+                  className="flex h-11 w-11 items-center justify-center rounded-md border border-white/40 bg-white/10 text-white transition-colors hover:bg-white/20 active:bg-white/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ZoomIn aria-hidden="true" className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={rotatePhoto}
+                  aria-label="Rotate photo 90 degrees clockwise"
+                  title="Rotate photo (R key)"
+                  className="flex h-11 items-center justify-center gap-2 rounded-md border border-white/40 bg-white/10 px-3 text-xs text-white transition-colors hover:bg-white/20 active:bg-white/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                >
+                  <RotateCw aria-hidden="true" className="h-4 w-4" />
+                  <span>Rotate</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={resetViewerTransform}
+                  disabled={zoomLevel === 1 && rotation === 0}
+                  title="Reset view (0 key)"
+                  className="flex h-11 items-center justify-center rounded-md border border-white/40 bg-white/10 px-3 text-xs text-white transition-colors hover:bg-white/20 active:bg-white/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Fit
+                </button>
+              </div>
               {filteredPhotos[zoomIndex].description && (
-                <p className="text-sm font-medium leading-relaxed">
+                <p className="mx-auto max-h-[16dvh] overflow-y-auto px-2 text-sm font-medium leading-relaxed sm:max-h-24">
                   {filteredPhotos[zoomIndex].description}
                 </p>
               )}
@@ -415,8 +656,8 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                   ))}
                 </div>
               )}
-              <div className="text-[10px] text-white/40 font-mono tracking-wider pt-1">
-                {zoomIndex + 1} / {filteredPhotos.length}
+              <div className="pt-1 font-mono text-[10px] tracking-wider text-white/70">
+                {zoomIndex + 1} / {filteredPhotos.length} · Arrows browse, +/- zoom, R rotate, 0 fit
               </div>
             </div>
           </motion.div>

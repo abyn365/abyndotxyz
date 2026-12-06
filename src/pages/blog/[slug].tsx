@@ -4,7 +4,7 @@ import Link from "next/link";
 import Script from "next/script";
 import type { GetServerSideProps } from "next";
 import { useRouter } from "next/router";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   Calendar,
   Clock,
@@ -52,6 +52,7 @@ export default function BlogPostPage({
   error: initialError,
 }: Props) {
   const router = useRouter();
+  const prefersReducedMotion = useReducedMotion();
   const { slug } = router.query;
 
   const [post, setPost] = useState<BlogPost | null>(initialPost || null);
@@ -398,7 +399,12 @@ export default function BlogPostPage({
 
   if (loading) {
     return (
-      <main className="min-h-screen pb-16">
+      <motion.main
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: prefersReducedMotion ? 0 : 0.28 }}
+        className="min-h-screen pb-16"
+      >
         <div className="mx-auto max-w-3xl px-4 pt-24 space-y-8 animate-pulse">
           {/* Back button skeleton */}
           <div className="h-4 w-20 rounded bg-white/5" />
@@ -433,13 +439,18 @@ export default function BlogPostPage({
             <div className="h-4 w-2/3 rounded bg-white/5" />
           </div>
         </div>
-      </main>
+      </motion.main>
     );
   }
 
   if (error || !post) {
     return (
-      <main className="min-h-screen">
+      <motion.main
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: prefersReducedMotion ? 0 : 0.28 }}
+        className="min-h-screen"
+      >
         <div className="mx-auto max-w-3xl px-4 pt-24 text-center">
           <p className="mb-4 text-sm font-semibold text-red-400">
             {error || "Article not found."}
@@ -451,7 +462,7 @@ export default function BlogPostPage({
             <ArrowLeft className="h-3.5 w-3.5" /> Back to blog
           </Link>
         </div>
-      </main>
+      </motion.main>
     );
   }
 
@@ -495,7 +506,12 @@ export default function BlogPostPage({
         .dynamic-prose-container code { font-size: calc(var(--blog-base-size) * 0.85) !important; }
       `}</style>
 
-      <main className="relative min-h-screen pb-16">
+      <motion.main
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: prefersReducedMotion ? 0 : 0.28 }}
+        className="relative min-h-screen pb-16"
+      >
         <div
           className={`mx-auto px-4 pt-8 sm:px-6 lg:px-8 ${
             headers.length > 0
@@ -507,7 +523,7 @@ export default function BlogPostPage({
             {/* Back button */}
             <Link
               href="/blog"
-              className="mb-8 inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+              className="mb-8 inline-flex min-h-11 items-center gap-1.5 text-xs text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
             >
               <ArrowLeft className="h-3.5 w-3.5" /> Back to blog
             </Link>
@@ -524,8 +540,8 @@ export default function BlogPostPage({
 
             {/* Article Header */}
             <header className="mb-10 space-y-4">
-              <div className="flex flex-nowrap items-center justify-between gap-1.5 text-[10px] text-[var(--text-secondary)] sm:gap-3 sm:text-xs">
-                <div className="flex items-center gap-1.5 sm:gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[var(--text-secondary)] sm:gap-3 sm:text-xs">
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 sm:gap-3">
                   <span className="flex items-center gap-1 whitespace-nowrap">
                     <Calendar className="h-3 w-3 sm:h-3.5 sm:w-3.5" /> {postDate}
                   </span>
@@ -541,11 +557,13 @@ export default function BlogPostPage({
                 </div>
 
                 {/* Action Control Panel */}
-                <div className="flex items-center gap-1.5 sm:gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
                   {/* Dynamic Text Scalar Slider */}
                   <div className="flex select-none items-center gap-1.5 rounded-lg border border-white/5 bg-black/15 px-2 py-0.5 text-[8px] font-bold uppercase tracking-wider sm:px-2.5 sm:py-1">
                     <span className="text-[8px] text-neutral-500">A</span>
                     <input
+                      id="post-text-size"
+                      aria-label="Adjust article text size"
                       type="range"
                       min="0"
                       max="3"
@@ -554,7 +572,7 @@ export default function BlogPostPage({
                       onChange={(e) =>
                         setTextSizeIndex(parseInt(e.target.value, 10))
                       }
-                      className="h-1 w-10 cursor-pointer appearance-none rounded-lg bg-neutral-700 accent-[var(--accent)] focus:outline-none sm:w-16"
+                      className="h-11 w-12 cursor-pointer appearance-none rounded-lg bg-neutral-700 accent-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:w-16"
                       title="Adjust read text sizing font scale"
                     />
                     <span className="text-[10px] font-semibold text-[var(--text-primary)]">
@@ -564,8 +582,10 @@ export default function BlogPostPage({
 
                   {/* Copy Module Element */}
                   <button
+                    type="button"
                     onClick={handleCopyPage}
-                    className="flex cursor-pointer items-center gap-1 rounded-lg border border-white/5 bg-black/10 px-2 py-1 text-[8px] font-bold uppercase tracking-wider transition-colors hover:text-[var(--text-primary)] sm:px-2.5 sm:py-1"
+                    aria-label={copied ? "Page copied" : "Copy page link"}
+                    className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1 rounded-lg border border-white/5 bg-black/10 px-2 text-[8px] font-bold uppercase tracking-wider transition-colors hover:text-[var(--text-primary)] sm:px-2.5"
                   >
                     {copied ? (
                       <>
@@ -614,10 +634,11 @@ export default function BlogPostPage({
             />
 
             {/* Interactions (Likes) */}
-            <div className="mb-12 flex items-center justify-between">
+            <div className="mb-12 flex flex-wrap items-center justify-between gap-3">
               <button
+                type="button"
                 onClick={handleLike}
-                className={`flex items-center gap-2 rounded-full border px-4 py-2 transition-all ${
+                className={`flex min-h-11 items-center gap-2 rounded-full border px-4 py-2 transition-all ${
                   isLiked
                     ? "border-red-500/30 bg-red-500/10 text-red-500 hover:bg-red-500/15"
                     : "border-[var(--card-border)] text-[var(--text-secondary)] hover:border-red-500/30 hover:text-red-500"
@@ -635,7 +656,7 @@ export default function BlogPostPage({
                   href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(post.title)}&url=${encodeURIComponent(`https://diri.pp.ua/blog/${post.slug}`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--card-bg-mix)] hover:text-[var(--text-primary)] transition-all flex items-center gap-1.5"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-3 text-xs font-semibold text-[var(--text-secondary)] transition-all hover:bg-[var(--card-bg-mix)] hover:text-[var(--text-primary)]"
                 >
                   Twitter
                 </a>
@@ -643,7 +664,7 @@ export default function BlogPostPage({
                   href={`https://t.me/share/url?url=${encodeURIComponent(`https://diri.pp.ua/blog/${post.slug}`)}&text=${encodeURIComponent(post.title)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--card-bg-mix)] hover:text-[var(--text-primary)] transition-all flex items-center gap-1.5"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-3 text-xs font-semibold text-[var(--text-secondary)] transition-all hover:bg-[var(--card-bg-mix)] hover:text-[var(--text-primary)]"
                 >
                   Telegram
                 </a>
@@ -653,11 +674,13 @@ export default function BlogPostPage({
 
 
               {/* Collapsible Auth Dropdown for Likes/Comments */}
-              <div className="relative shrink-0">
+              <div className="relative min-w-0 max-w-full shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowVisitorMenu(!showVisitorMenu)}
-                  className="flex items-center gap-1 rounded-lg border border-white/5 bg-black/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-neutral-400 transition-colors hover:text-neutral-200"
+                  aria-expanded={showVisitorMenu}
+                  aria-controls={showVisitorMenu ? "visitor-menu" : undefined}
+                  className="flex min-h-11 max-w-full flex-wrap items-center gap-1 rounded-lg border border-white/5 bg-black/10 px-2.5 py-2 text-left text-[10px] font-bold uppercase tracking-wider text-neutral-400 transition-colors hover:text-neutral-200"
                 >
                   <span>
                     👤{" "}
@@ -667,7 +690,7 @@ export default function BlogPostPage({
                 </button>
 
                 {showVisitorMenu && (
-                  <div className="absolute right-0 top-8 z-50 w-72 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] p-4 shadow-[var(--card-shadow)]">
+                  <div id="visitor-menu" className="absolute right-0 top-full z-50 mt-2 w-[min(18rem,calc(100vw-2rem))] rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] p-4 shadow-[var(--card-shadow)]">
                     {visitor ? (
                       <div className="space-y-3">
                         <p className="text-[11px] text-[var(--text-secondary)]">
@@ -677,8 +700,9 @@ export default function BlogPostPage({
                           </strong>
                         </p>
                         <button
+                          type="button"
                           onClick={handleVisitorLogout}
-                          className="w-full rounded border border-red-900/50 bg-red-950/40 py-1.5 text-[9px] font-bold uppercase text-red-300 transition-colors hover:bg-red-950/70"
+                          className="min-h-11 w-full rounded border border-red-900/50 bg-red-950/40 px-3 text-[9px] font-bold uppercase text-red-300 transition-colors hover:bg-red-950/70"
                         >
                           Sign out
                         </button>
@@ -689,7 +713,7 @@ export default function BlogPostPage({
                           <button
                             type="button"
                             onClick={() => setVisitorTab("login")}
-                            className={`text-[9px] font-bold uppercase ${
+                            className={`min-h-11 px-2 text-[9px] font-bold uppercase ${
                               visitorTab === "login"
                                 ? "border-b border-[var(--accent)] text-[var(--text-primary)]"
                                 : "text-[var(--text-secondary)]"
@@ -700,7 +724,7 @@ export default function BlogPostPage({
                           <button
                             type="button"
                             onClick={() => setVisitorTab("register")}
-                            className={`text-[9px] font-bold uppercase ${
+                            className={`min-h-11 px-2 text-[9px] font-bold uppercase ${
                               visitorTab === "register"
                                 ? "border-b border-[var(--accent)] text-[var(--text-primary)]"
                                 : "text-[var(--text-secondary)]"
@@ -711,21 +735,35 @@ export default function BlogPostPage({
                         </div>
 
                         <div className="space-y-2">
+                          <label
+                            htmlFor="visitor-username"
+                            className="block text-xs font-medium text-[var(--text-secondary)]"
+                          >
+                            Username
+                          </label>
                           <input
+                            id="visitor-username"
                             type="text"
                             required
                             placeholder="Username"
                             value={visitorUsername}
                             onChange={(e) => setVisitorUsername(e.target.value)}
-                            className="min-h-11 w-full rounded border border-[var(--card-border)] bg-black/10 px-2.5 py-2 text-sm text-[var(--text-primary)] focus:outline-none"
+                            className="min-h-11 w-full rounded border border-[var(--card-border)] bg-black/10 px-2.5 py-2 text-sm text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                           />
+                          <label
+                            htmlFor="visitor-password"
+                            className="block text-xs font-medium text-[var(--text-secondary)]"
+                          >
+                            Password
+                          </label>
                           <input
+                            id="visitor-password"
                             type="password"
                             required
                             placeholder="Password"
                             value={visitorPassword}
                             onChange={(e) => setVisitorPassword(e.target.value)}
-                            className="min-h-11 w-full rounded border border-[var(--card-border)] bg-black/10 px-2.5 py-2 text-sm text-[var(--text-primary)] focus:outline-none"
+                            className="min-h-11 w-full rounded border border-[var(--card-border)] bg-black/10 px-2.5 py-2 text-sm text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                           />
 
                           {!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && (
@@ -785,14 +823,21 @@ export default function BlogPostPage({
               {/* Comment Form */}
               {visitor ? (
                 <form onSubmit={handleAddComment} className="space-y-3">
+                  <label
+                    htmlFor="blog-comment"
+                    className="block text-xs font-medium text-[var(--text-secondary)]"
+                  >
+                    Write a comment
+                  </label>
                   <textarea
+                    id="blog-comment"
                     required
                     rows={3}
                     value={newComment}
                     onChange={(e) => setNewComment(e.target.value)}
                     placeholder={`Commenting as ${visitor.username}...`}
                     maxLength={500}
-                    className="w-full resize-none rounded-xl border border-[var(--card-border)] bg-black/10 px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none sm:text-sm"
+                    className="w-full resize-none rounded-xl border border-[var(--card-border)] bg-black/10 px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:text-sm"
                   />
                   {commentError && (
                     <p className="text-xs text-red-400">{commentError}</p>
@@ -801,7 +846,7 @@ export default function BlogPostPage({
                     <button
                       type="submit"
                       disabled={commentLoading || !newComment.trim()}
-                      className="rounded-lg bg-[var(--accent)] px-4 py-1.5 text-xs font-bold text-[var(--accent-text)] transition-all hover:opacity-90 disabled:opacity-50"
+                      className="min-h-11 rounded-lg bg-[var(--accent)] px-4 text-xs font-bold text-[var(--accent-text)] transition-all hover:opacity-90 disabled:opacity-50"
                     >
                       {commentLoading ? "Posting..." : "Post Comment"}
                     </button>
@@ -935,7 +980,7 @@ export default function BlogPostPage({
         <div className="mx-auto mt-12 max-w-3xl px-4 sm:px-6 lg:px-8">
           <PageFooter />
         </div>
-      </main>
+      </motion.main>
     </>
   );
 }

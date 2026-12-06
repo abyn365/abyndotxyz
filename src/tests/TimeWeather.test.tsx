@@ -9,6 +9,10 @@ const sample = {
   weatherCode: 800,
   weatherDescription: 'Clear sky',
   isDay: false,
+  city: 'Jakarta',
+  country: 'Indonesia',
+  timezone: 'Asia/Jakarta',
+  locationUpdatedAt: '2026-06-16T17:45:00.000Z',
 };
 
 describe('TimeWeather', () => {
@@ -42,5 +46,19 @@ describe('TimeWeather', () => {
 
     // WeatherIcon should be Moon/Cloud when code 800 and isDay false -> we expect no 'text-amber-400'
     expect(timeIcon).not.toHaveClass('text-amber-400');
+  });
+
+  it('keeps location tooltip accessible and constrained to mobile width', async () => {
+    render(<TimeWeather />);
+
+    const location = await screen.findByRole('button', { name: 'Jakarta' });
+    expect(location).toHaveAttribute('aria-describedby', 'location-tooltip');
+    expect(document.getElementById('location-tooltip')).toHaveClass(
+      'max-w-[calc(100vw-2rem)]',
+      'whitespace-normal'
+    );
+
+    location.focus();
+    expect(document.activeElement).toBe(location);
   });
 });

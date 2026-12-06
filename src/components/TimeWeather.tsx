@@ -243,7 +243,11 @@ const TimeWeather = () => {
 
   return (
     <div className="space-y-1 text-sm text-[var(--text-secondary)]">
-      <div className="group relative flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
+      <button
+        type="button"
+        aria-describedby="awake-tooltip"
+        className="group relative flex cursor-help items-center gap-1.5 bg-transparent p-0 text-left font-medium text-[var(--text-primary)]"
+      >
         <motion.div
           className="inline-flex"
           animate={iconStyle.animate}
@@ -264,62 +268,58 @@ const TimeWeather = () => {
 
         <span>{timeText}</span>
 
-        <div className="pointer-events-none absolute bottom-full left-0 z-50 mb-2 origin-bottom-left scale-95 opacity-0 transition-all duration-200 group-hover:scale-100 group-hover:opacity-100">
-          <div
-            className="whitespace-nowrap rounded-xl border px-4 py-2.5 text-xs shadow-lg backdrop-blur-xl"
-            style={{
-              background: "var(--card-bg)",
-              borderColor: "var(--card-border)",
-              boxShadow: "0 8px 32px rgba(0,0,0,0.12)",
-            }}
-          >
-            <span className="font-medium text-[var(--text-primary)]">
-              I&apos;m{" "}
-              {isAwake
-                ? "probably awake right now."
-                : "probably asleep right now... 😴"}
-            </span>
-          </div>
-
-          <div
-            className="absolute left-3 top-full -mt-px"
-            style={{
-              width: 0,
-              height: 0,
-              borderLeft: "6px solid transparent",
-              borderRight: "6px solid transparent",
-              borderTop: "6px solid var(--card-border)",
-            }}
-          />
-        </div>
-      </div>
+        <span
+          id="awake-tooltip"
+          role="tooltip"
+          className="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-max max-w-[calc(100vw-2rem)] origin-bottom-left scale-95 whitespace-normal rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-2.5 text-xs text-[var(--text-primary)] opacity-0 shadow-lg backdrop-blur-xl transition-all duration-200 group-hover:scale-100 group-hover:opacity-100 group-focus:scale-100 group-focus:opacity-100"
+        >
+          I&apos;m{" "}
+          {isAwake
+            ? "probably awake right now."
+            : "probably asleep right now... 😴"}
+        </span>
+      </button>
 
       {!loading && weather && (
-        <p>
+        <p className="relative">
           It&apos;s{" "}
-          <span className="group relative inline-flex items-center">
-            <span className="font-semibold text-[var(--text-primary)]">
+          <span className="relative inline-flex items-center">
+            <button
+              type="button"
+              aria-describedby="feels-like-tooltip"
+              className="peer/temp font-semibold text-[var(--text-primary)]"
+            >
               {weather.temperature}°C
-            </span>
+            </button>
 
-            <span className="absolute bottom-full left-1/2 z-50 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-2.5 text-xs text-[var(--text-secondary)] shadow-lg backdrop-blur-xl group-hover:block">
+            <span
+              id="feels-like-tooltip"
+              role="tooltip"
+              className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 hidden w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 whitespace-normal rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-2.5 text-center text-xs text-[var(--text-secondary)] shadow-lg backdrop-blur-xl peer-hover/temp:block peer-focus/temp:block"
+            >
               Feels like {weather.feelsLike}°C
             </span>
-
-            <span className="absolute left-1/2 top-full -mt-px hidden -translate-x-1/2 border-l-[6px] border-r-[6px] border-t-[6px] border-transparent border-t-[var(--card-border)] group-hover:block" />
           </span>{" "}
           with{" "}
           <span className="text-[var(--text-secondary)]">
             {weather.weatherDescription.toLowerCase()}
           </span>{" "}
           in{" "}
-          <span className="group/location relative inline-flex items-center font-semibold text-[var(--text-primary)]">
+          <button
+            type="button"
+            aria-describedby="location-tooltip"
+            className="peer/location inline-flex items-center font-semibold text-[var(--text-primary)]"
+          >
             {weather.city}
-            <span className="absolute bottom-full left-1/2 z-50 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-2.5 text-xs font-normal text-[var(--text-secondary)] shadow-lg backdrop-blur-xl group-hover/location:block">
-              {locationTooltip}
-            </span>
-          </span>
+          </button>
           .
+          <span
+            id="location-tooltip"
+            role="tooltip"
+            className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 hidden w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 whitespace-normal rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-2.5 text-center text-xs font-normal text-[var(--text-secondary)] shadow-lg backdrop-blur-xl peer-hover/location:block peer-focus/location:block"
+          >
+            {locationTooltip}
+          </span>
         </p>
       )}
     </div>

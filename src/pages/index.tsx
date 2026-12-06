@@ -11,6 +11,7 @@ import {
   MessageSquare,
   Heart,
   Code,
+  Mail,
 } from "lucide-react";
 import {
   SiSpotify,
@@ -112,6 +113,7 @@ const SOCIAL_LINKS = [
   { label: "Discord", name: "@abynb", url: "/discord", icon: SiDiscord },
   { label: "Instagram", name: "@abyb.1", url: "/instagram", icon: FiInstagram },
   { label: "Pinterest", name: "@abyn6", url: "/pinterest", icon: SiPinterest },
+  { label: "Email", name: "yanb@waifu.club", url: "mailto:yanb@waifu.club", icon: Mail },
 ];
 
 // Activity Timer helper inside status tab
@@ -244,7 +246,6 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<
     "activity" | "projects" | "guestbook"
   >("activity");
-
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [selectedGameName, setSelectedGameName] = useState<string | null>(null);
   const [selectedGuildId, setSelectedGuildId] = useState<string | null>(null);
@@ -782,7 +783,12 @@ export default function Home() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+    <motion.main
+      initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: prefersReducedMotion ? 0 : 0.28 }}
+      className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12"
+    >
       {/* Script for CF Turnstile */}
       <Script
         src="https://challenges.cloudflare.com/turnstile/v0/api.js"
@@ -862,7 +868,7 @@ export default function Home() {
           </div>
 
           {/* User Display Name, Guild Tag, and Device line with Nameplate collectible background */}
-          <div className="profile-nameplate relative mb-2 flex min-h-[44px] w-full items-center justify-between">
+          <div className="profile-nameplate relative mb-2 flex min-h-[44px] w-full flex-wrap items-center justify-between gap-3">
             {nameplateAnimationUrl && (
               <DiscordNameplateAnimation
                 animationUrl={nameplateAnimationUrl}
@@ -870,22 +876,30 @@ export default function Home() {
                 prefersReducedMotion={prefersReducedMotion}
               />
             )}
-            <div className="relative z-10 flex flex-col gap-1">
-              <div className="flex items-center gap-2">
-                <h1 className="font-display text-4xl font-bold leading-none tracking-tight text-[var(--discord-card-text)] sm:text-5xl">
+            <div className="relative z-10 flex min-w-0 flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="break-words font-display text-3xl font-bold leading-tight tracking-tight text-[var(--discord-card-text)] sm:text-5xl">
                   {profileData?.user?.global_name || profileData?.user?.username || "abyn"}
                 </h1>
 
                 {/* Guild Tag NBHD */}
                 {primaryGuild?.tag && (
                   <button
+                    type="button"
+                    disabled={!primaryGuild.identity_guild_id}
+                    aria-haspopup="dialog"
+                    aria-expanded={selectedGuildId === primaryGuild.identity_guild_id}
                     onClick={() => {
                       if (primaryGuild.identity_guild_id) {
                         setSelectedGuildId(primaryGuild.identity_guild_id);
                       }
                     }}
-                    className="inline-flex items-center gap-1 rounded border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] px-1 py-0.5 text-[9px] font-bold leading-none text-[var(--discord-card-text)] cursor-pointer hover:bg-[var(--discord-card-border)] transition-colors select-none"
-                    title="Click to view server details"
+                    className="inline-flex shrink-0 cursor-pointer select-none items-center gap-1 rounded border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] px-1 py-0.5 text-[9px] font-bold leading-none text-[var(--discord-card-text)] transition-colors hover:bg-[var(--discord-card-border)] disabled:cursor-not-allowed disabled:opacity-60"
+                    title={
+                      primaryGuild.identity_guild_id
+                        ? "Click to view server details"
+                        : "Server details are unavailable"
+                    }
                   >
                     {primaryGuild.badge && (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -924,8 +938,9 @@ export default function Home() {
           <div className="mb-4 flex items-center justify-between px-1">
             <div className="flex select-none items-center gap-2 font-mono text-xs">
               <button
+                type="button"
                 onClick={handleCopyUsername}
-                className={`min-h-11 transition-colors duration-150 ${
+                className={`min-h-11 break-all transition-colors duration-150 ${
                   usernameCopied
                     ? "font-semibold text-green-400"
                     : "text-neutral-400 hover:text-neutral-200"
@@ -957,7 +972,6 @@ export default function Home() {
                   <div
                     key={badge.id}
                     className="group relative shrink-0"
-                    title={badge.description}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
@@ -965,8 +979,15 @@ export default function Home() {
                       alt={badge.description}
                       width={20}
                       height={20}
-                      className="h-5 w-5 object-contain"
+                      tabIndex={0}
+                      className="h-5 w-5 object-contain focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                     />
+                    <span
+                      role="tooltip"
+                      className="pointer-events-none absolute bottom-full right-0 z-50 mb-2 hidden w-max max-w-[calc(100vw-2rem)] whitespace-normal rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-2.5 text-xs text-[var(--text-secondary)] shadow-lg backdrop-blur-xl group-hover:block group-focus-within:block"
+                    >
+                      {badge.description}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -1763,6 +1784,6 @@ export default function Home() {
           />
         )}
       </AnimatePresence>
-    </main>
+    </motion.main>
   );
 }

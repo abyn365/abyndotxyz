@@ -1,4 +1,4 @@
-import React from "react";
+import { useEffect, useRef } from "react";
 import useSWR from "swr";
 import { fetcher } from "../../lib/fetcher";
 import { motion } from "framer-motion";
@@ -11,11 +11,16 @@ interface GuildDetailsModalProps {
 
 export default function GuildDetailsModal({ guildId, onClose }: GuildDetailsModalProps) {
   const { data, error } = useSWR<any>(`/api/guild-profile?guildId=${guildId}`, fetcher);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   const isLoading = !data && !error;
 
+  useEffect(() => {
+    closeButtonRef.current?.focus();
+  }, []);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
       {/* Backdrop */}
       <motion.div
         initial={{ opacity: 0 }}
@@ -31,14 +36,49 @@ export default function GuildDetailsModal({ guildId, onClose }: GuildDetailsModa
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 15 }}
         transition={{ type: "spring", duration: 0.4 }}
-        className="relative z-10 w-full max-w-md overflow-hidden rounded-xl border border-white/10 bg-[#111214]/90 text-neutral-200 shadow-2xl backdrop-blur-xl flex flex-col"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Discord server profile"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            onClose();
+            return;
+          }
+          if (event.key !== "Tab") return;
+
+          const controls =
+            event.currentTarget.querySelectorAll<HTMLElement>(
+              "button:not([disabled]), a[href]"
+            );
+          if (!controls.length) return;
+
+          const firstControl = controls[0];
+          const lastControl = controls[controls.length - 1];
+          if (
+            event.shiftKey &&
+            document.activeElement === firstControl
+          ) {
+            event.preventDefault();
+            lastControl.focus();
+          } else if (
+            !event.shiftKey &&
+            document.activeElement === lastControl
+          ) {
+            event.preventDefault();
+            firstControl.focus();
+          }
+        }}
+        className="relative z-10 flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col overflow-y-auto rounded-xl border border-white/10 bg-[#111214]/90 text-neutral-200 shadow-2xl backdrop-blur-xl"
       >
         {/* Close Button */}
         <button
+          ref={closeButtonRef}
+          type="button"
           onClick={onClose}
-          className="absolute right-4 top-4 z-20 rounded-full bg-black/40 p-1.5 text-neutral-400 hover:bg-black/60 hover:text-white transition-colors"
+          aria-label="Close server profile"
+          className="absolute right-3 top-3 z-20 flex h-11 w-11 items-center justify-center rounded-full border border-white/40 bg-black/40 text-neutral-400 transition-colors hover:bg-black/60 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:right-4 sm:top-4"
         >
-          <X className="h-4 w-4" />
+          <X aria-hidden="true" className="h-4 w-4" />
         </button>
 
         {isLoading ? (
@@ -81,7 +121,7 @@ export default function GuildDetailsModal({ guildId, onClose }: GuildDetailsModa
               </div>
 
               {/* Server Title */}
-              <h3 className="mt-3 text-lg font-bold text-white tracking-tight">{data.name}</h3>
+              <h3 className="mt-3 break-words text-lg font-bold tracking-tight text-white">{data.name}</h3>
 
               {/* Members stats */}
               {(data.approximate_member_count || data.approximate_presence_count) && (

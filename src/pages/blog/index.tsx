@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
+import { motion, useReducedMotion } from "framer-motion";
 import { Calendar, Clock, EyeOff } from "lucide-react";
 import { PageFooter } from "../../components/PageFooter";
 import { getPosts } from "../../lib/blog";
@@ -19,6 +20,7 @@ interface BlogPost {
 }
 
 export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] }) {
+  const prefersReducedMotion = useReducedMotion();
   const [posts, setPosts] = useState<BlogPost[]>(initialPosts || []);
   const [loading, setLoading] = useState(!initialPosts);
   const [loadError, setLoadError] = useState(false);
@@ -93,7 +95,12 @@ export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] 
         <meta name="description" content="Notes on software engineering, security, and everyday life." />
       </Head>
 
-      <main className="relative min-h-screen pb-16">
+      <motion.main
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: prefersReducedMotion ? 0 : 0.28 }}
+        className="relative min-h-screen pb-16"
+      >
         <div className="mx-auto max-w-3xl px-4 pt-12 sm:px-6 lg:px-8">
           <div className="mb-10 space-y-3">
             <h1 className="font-display text-4xl font-black tracking-tight text-[var(--text-primary)] sm:text-5xl">
@@ -259,7 +266,7 @@ export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] 
         <div className="mx-auto max-w-3xl px-4 mt-12 sm:px-6 lg:px-8">
           <PageFooter />
         </div>
-      </main>
+      </motion.main>
     </>
   );
 }

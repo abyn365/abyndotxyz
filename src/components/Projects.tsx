@@ -483,7 +483,21 @@ function GitHubGraph() {
     return "bg-emerald-500 dark:bg-emerald-400/80";
   };
 
-  const isRightSideEdge = typeof window !== "undefined" && tooltip && tooltip.x > window.innerWidth - 160;
+  const tooltipMaxWidth =
+    typeof window !== "undefined"
+      ? Math.min(320, Math.max(0, window.innerWidth - 32))
+      : 320;
+  const tooltipCenterX =
+    tooltip && typeof window !== "undefined"
+      ? Math.min(
+          Math.max(tooltip.x, 16 + tooltipMaxWidth / 2),
+          window.innerWidth - 16 - tooltipMaxWidth / 2
+        )
+      : 0;
+  const tooltipTop =
+    tooltip && typeof window !== "undefined"
+      ? Math.max(12, Math.min(tooltip.y - 44, window.innerHeight - 60))
+      : 0;
 
   return (
     <div className="mt-1">
@@ -671,18 +685,20 @@ function GitHubGraph() {
       {/* Floating Hover Context Cards */}
       {tooltip && !isManual && (
         <div
-          className="fixed z-50 px-2.5 py-1.5 rounded-lg border text-[11px] shadow-xl pointer-events-none font-sans backdrop-blur-sm"
+          className="pointer-events-none fixed z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 whitespace-normal rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-2.5 text-center text-xs text-[var(--text-secondary)] shadow-lg backdrop-blur-xl"
           style={{
-            borderColor: "var(--card-border)",
-            background: "rgba(15, 15, 15, 0.92)",
-            color: "#fff",
-            left: isRightSideEdge ? tooltip.x - 145 : tooltip.x + 12,
-            top: tooltip.y - 34,
+            left: tooltipCenterX,
+            top: tooltipTop,
           }}
         >
-          <span className="font-semibold">{tooltip.count}</span>
-          <span className="opacity-80"> {tooltip.count === 1 ? "contribution" : "contributions"} on </span>
-          <span className="opacity-90 font-medium text-zinc-300">{tooltip.date}</span>
+          <span className="font-semibold text-[var(--text-primary)]">
+            {tooltip.count}
+          </span>
+          <span>
+            {" "}
+            {tooltip.count === 1 ? "contribution" : "contributions"} on{" "}
+          </span>
+          <span>{tooltip.date}</span>
         </div>
       )}
     </div>
