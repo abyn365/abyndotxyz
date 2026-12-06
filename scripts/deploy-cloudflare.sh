@@ -84,8 +84,8 @@ if [[ -z "${ADMIN_PASSWORD_HASH:-}" ]]; then
   unset ADMIN_PASSWORD ADMIN_PASSWORD_CONFIRM
 fi
 
-if [[ ! "$ADMIN_PASSWORD_HASH" =~ ^(\$argon2(id|i|d)\$|\$2[aby]\$) ]]; then
-  echo "Admin password hash must use Argon2 or bcrypt." >&2
+if [[ ! "$ADMIN_PASSWORD_HASH" =~ ^\$pbkdf2-sha256\$600000\$[a-f0-9]{32}\$[a-f0-9]{64}$ ]]; then
+  echo "Admin password hash must use PBKDF2-SHA-256 with 600,000 iterations." >&2
   exit 1
 fi
 

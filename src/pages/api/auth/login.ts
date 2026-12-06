@@ -2,7 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { getSecret } from "../../../lib/secrets";
 import { createAdminSession, verifyCsrfRequest } from "../../../lib/auth";
 import { kv } from "../../../lib/kv";
-import { verifyPassword } from "../../../lib/password";
+import { isSupportedPasswordHash, verifyPassword } from "../../../lib/password";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -60,7 +60,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (
     !adminUsername ||
     !adminPasswordHash ||
-    !/^(?:\$argon2(?:id|i|d)\$|\$2[aby]\$)/.test(adminPasswordHash) ||
+    !isSupportedPasswordHash(adminPasswordHash) ||
     !turnstileSecret
   ) {
     console.error("Admin login is unavailable because required credentials are not configured.");

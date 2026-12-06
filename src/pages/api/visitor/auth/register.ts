@@ -59,7 +59,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(400).json({ success: false, error: "Username is already taken" });
     }
 
-    // 3. Hash password using Argon2id
+    // 3. Hash password using the platform's Web Crypto implementation.
     const passwordHash = await hashPassword(password);
 
     // 4. Save to database

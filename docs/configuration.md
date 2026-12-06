@@ -9,7 +9,7 @@ The project reads secrets from `process.env`. For local development, copy `.env.
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Browser build    | Required. Create a Turnstile widget for the site and enter its public site key when prompted.                                            |
 | `TURNSTILE_SECRET_KEY`           | Worker secret    | Required. Enter the matching secret key when prompted.                                                                                   |
 | `ADMIN_USERNAME`                 | Worker secret    | Required. The setup command asks for the admin username.                                                                                 |
-| `ADMIN_PASSWORD_HASH`            | Worker secret    | Required. The setup command asks for a password, confirms it, and hashes it locally with Argon2id. The plaintext password is not stored. |
+| `ADMIN_PASSWORD_HASH`            | Worker secret    | Required. The setup command asks for a password, confirms it, and hashes it locally with PBKDF2-SHA-256 (600,000 iterations). The plaintext password is not stored. |
 
 The script cannot create a Turnstile widget or obtain its keys. Create the widget in Cloudflare's dashboard before running setup.
 
