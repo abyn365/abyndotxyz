@@ -94,6 +94,19 @@ export const getPrimaryActivity = (activities: LanyardActivity[] = []): LanyardA
   );
 };
 
+export const hasActiveDiscordActivity = (
+  presence?: Pick<LanyardPresence, "activities" | "spotify"> | null
+) =>
+  Boolean(
+    presence?.spotify ||
+      presence?.activities?.some(
+        (activity) =>
+          activity.type !== 4 &&
+          typeof activity.name === "string" &&
+          activity.name.trim().length > 0
+      )
+  );
+
 export const transformPresence = (presence: LanyardPresence): StatusData => {
   const activity = getPrimaryActivity(presence.activities ?? []);
 

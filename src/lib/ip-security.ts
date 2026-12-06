@@ -38,7 +38,7 @@ export interface IpSecurityData {
 export interface IpVisit extends IpSecurityData {
   id: number;
   ip: string;
-  path: string;
+  paths: string[];
   visitedAt: number;
 }
 
@@ -307,8 +307,8 @@ export async function getRecentIpVisits(limit = 100): Promise<IpVisit[]> {
     DB.prepare("DELETE FROM site_ip_security_cache WHERE expires_at <= ?").bind(now),
   ]);
   const rows = await DB.prepare(
-    "SELECT id, ip, path, visited_at, lookup_status, security, location, network FROM site_ip_visits ORDER BY visited_at DESC LIMIT ?"
-  ).bind(limit).all<{
+    "SELECT id, ip, path, visited_at, lookup_status, security, location, network FROM site_ip_visits WHERE visited_at >= ? ORDER BY visited_at ASC, id ASC"
+  ).bind(now - VISIT_RETENTION).all<{
     id: number;
     ip: string;
     path: string;
@@ -319,16 +319,37 @@ export async function getRecentIpVisits(limit = 100): Promise<IpVisit[]> {
     network: string | null;
   }>();
 
-  return (rows.results || []).map((row) => ({
-    id: row.id,
-    ip: row.ip,
-    path: row.path,
-    visitedAt: row.visited_at,
-    lookupStatus: row.lookup_status,
-    security: parseJson<IpSecurityData["security"]>(row.security),
-    location: parseJson<IpSecurityData["location"]>(row.location),
-    network: parseJson<IpSecurityData["network"]>(row.network),
-  }));
+  const grouped = new Map<string, IpVisit>();
+  for (const row of rows.results || []) {
+    const visit = grouped.get(row.ip);
+    if (!visit) {
+      grouped.set(row.ip, {
+        id: row.id,
+        ip: row.ip,
+        paths: [row.path],
+        visitedAt: row.visited_at,
+        lookupStatus: row.lookup_status,
+        security: parseJson<IpSecurityData["security"]>(row.security),
+        location: parseJson<IpSecurityData["location"]>(row.location),
+        network: parseJson<IpSecurityData["network"]>(row.network),
+      });
+      continue;
+    }
+
+    if (!visit.paths.includes(row.path)) visit.paths.push(row.path);
+    if (row.visited_at >= visit.visitedAt) {
+      visit.id = row.id;
+      visit.visitedAt = row.visited_at;
+      visit.lookupStatus = row.lookup_status;
+      visit.security = parseJson<IpSecurityData["security"]>(row.security);
+      visit.location = parseJson<IpSecurityData["location"]>(row.location);
+      visit.network = parseJson<IpSecurityData["network"]>(row.network);
+    }
+  }
+
+  return [...grouped.values()]
+    .sort((a, b) => b.visitedAt - a.visitedAt)
+    .slice(0, limit);
 }
 
 export async function getIpBans(

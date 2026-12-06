@@ -126,6 +126,11 @@ const formatLocationUpdatedAt = (timestamp?: string) => {
   }).format(date);
 };
 
+export const shouldShowAwakeStatus = (
+  hourDecimal: number,
+  isDiscordActive: boolean
+) => isDiscordActive || (hourDecimal >= 6 && hourDecimal < 22.5);
+
 const getTimePartsInZone = (timeZone: string) => {
   const now = new Date();
 
@@ -172,7 +177,7 @@ const getTimePartsInZone = (timeZone: string) => {
   }
 };
 
-const TimeWeather = () => {
+const TimeWeather = ({ isDiscordActive = false }: { isDiscordActive?: boolean }) => {
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [loading, setLoading] = useState(true);
   const [timeText, setTimeText] = useState("");
@@ -194,14 +199,14 @@ const TimeWeather = () => {
 
       const hourDecimal = hour + minute / 60;
       setTimeIsNight(hourDecimal >= 18 || hourDecimal < 6);
-      setIsAwake(hourDecimal >= 6 && hourDecimal < 22.5);
+      setIsAwake(shouldShowAwakeStatus(hourDecimal, isDiscordActive));
     };
 
     updateTime();
     const interval = window.setInterval(updateTime, 1000);
 
     return () => window.clearInterval(interval);
-  }, [timeZone]);
+  }, [timeZone, isDiscordActive]);
 
   useEffect(() => {
     let cancelled = false;

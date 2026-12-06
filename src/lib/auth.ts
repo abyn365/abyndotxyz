@@ -108,14 +108,34 @@ export async function destroyAdminSession(req: NextApiRequest, res: NextApiRespo
 
 export interface VisitorSession {
   username: string;
+  accountId?: string;
   isVisitor: boolean;
   createdAt: number;
 }
 
-export async function createVisitorSession(res: NextApiResponse, username: string): Promise<string> {
+export async function getVisitorAccountId(username: string): Promise<string | null> {
+  const key = `visitor:user:${username}`;
+  const user = await kv.get<{ accountId?: string }>(key);
+  if (!user) return null;
+  if (typeof user.accountId === "string" && user.accountId) return user.accountId;
+
+  const updatedUser = await kv.update<{ accountId?: string } | null>(
+    key,
+    (current) => current && (current.accountId ? current : { ...current, accountId: crypto.randomUUID() }),
+    null
+  );
+  return updatedUser?.accountId || null;
+}
+
+export async function createVisitorSession(
+  res: NextApiResponse,
+  username: string,
+  accountId: string
+): Promise<string> {
   const sessionId = crypto.randomUUID();
   const sessionData: VisitorSession = {
     username,
+    accountId,
     isVisitor: true,
     createdAt: Date.now(),
   };
@@ -136,7 +156,11 @@ export async function getVisitorSession(req: NextApiRequest): Promise<VisitorSes
   const sessionId = cookies["visitor_session"];
   if (sessionId) {
     const session = await kv.get<VisitorSession>(`session:visitor:${sessionId}`);
-    if (session) return session;
+    if (session) {
+      if (session.accountId) return session;
+      const accountId = await getVisitorAccountId(session.username);
+      return accountId ? { ...session, accountId } : session;
+    }
   }
 
   // 2. Fallback to admin session so admin can act as a visitor too

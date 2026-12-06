@@ -1,9 +1,11 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getVisitorSession, getAdminSession, verifyCsrfRequest } from "../../../lib/auth";
-import { getPostBySlug, getComments, addComment, deleteComment } from "../../../lib/blog";
+import { getPostBySlug, getComments, addComment, deleteComment, updateComment } from "../../../lib/blog";
 import { kv } from "../../../lib/kv";
 import { getSecret } from "../../../lib/secrets";
 import { matchesAdminUsername } from "../../../lib/identity";
+import { isCommunityEntryOwner, toPublicCommunityEntry } from "../../../lib/community";
+import { normalizeIp } from "../../../lib/ip-security";
 
 function sanitize(str: string): string {
   return typeof str === "string" ? str.trim() : "";
@@ -25,9 +27,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(401).json({ success: false, error: "You must be signed in to post comments" });
     }
 
-    const { slug, content } = req.body;
-
-    if (!slug || !content) {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { slug, content } = body;
+    if (typeof slug !== "string" || !slug || typeof content !== "string" || !content) {
       return res.status(400).json({ success: false, error: "Slug and content are required" });
     }
 
@@ -61,7 +63,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       // Add comment
-      const comment = await addComment(slug, visitorSession.username, cleanContent);
+      const comment = await addComment(
+        slug,
+        visitorSession.username,
+        cleanContent,
+        visitorSession.accountId,
+        normalizeIp(
+          typeof req.headers["cf-connecting-ip"] === "string"
+            ? req.headers["cf-connecting-ip"]
+            : ""
+        )
+      );
       const adminUsername = await getSecret("ADMIN_USERNAME");
 
       // Send Discord Webhook notification
@@ -84,14 +96,83 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
       return res.status(200).json({
         success: true,
-        comment: {
+        comment: toPublicCommunityEntry({
           ...comment,
           isAdmin: matchesAdminUsername(comment.username, adminUsername),
-        },
+          isOwner: isCommunityEntryOwner(visitorSession, comment),
+        }),
       });
     } catch (error) {
       console.error(`Error adding comment on post "${slug}":`, error);
       return res.status(500).json({ success: false, error: "Failed to post comment" });
+    }
+  }
+
+  if (method === "PATCH") {
+    if (!(await verifyCsrfRequest(req))) {
+      return res.status(403).json({ success: false, error: "Security check failed (CSRF). Please refresh." });
+    }
+
+    const visitorSession = await getVisitorSession(req);
+    if (!visitorSession) {
+      return res.status(401).json({ success: false, error: "You must be signed in to edit comments" });
+    }
+
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { slug, commentId, content } = body;
+    if (
+      typeof slug !== "string" || !slug ||
+      typeof commentId !== "string" || !commentId ||
+      typeof content !== "string"
+    ) {
+      return res.status(400).json({ success: false, error: "Slug, commentId, and content are required" });
+    }
+
+    const cleanContent = sanitize(content);
+    if (!cleanContent) {
+      return res.status(400).json({ success: false, error: "Comment cannot be empty" });
+    }
+    if (cleanContent.length > 500) {
+      return res.status(400).json({ success: false, error: "Comment must be under 500 characters" });
+    }
+
+    let blockedWords: string[];
+    try {
+      blockedWords = (await kv.get<string[]>("admin:blocked_words")) || [];
+    } catch (error) {
+      console.error("Blocked words validation failed:", error);
+      return res.status(503).json({ success: false, error: "Comment moderation is temporarily unavailable." });
+    }
+    if (blockedWords.some((word) => cleanContent.toLowerCase().includes(word))) {
+      return res.status(400).json({ success: false, error: "Your comment contains prohibited terms." });
+    }
+
+    try {
+      const comments = await getComments(slug);
+      const comment = comments.find((candidate) => candidate.id === commentId);
+      if (!comment) {
+        return res.status(404).json({ success: false, error: "Comment not found" });
+      }
+      if (!isCommunityEntryOwner(visitorSession, comment)) {
+        return res.status(403).json({ success: false, error: "You are not authorized to edit this comment" });
+      }
+
+      const updatedComment = await updateComment(slug, commentId, cleanContent);
+      if (!updatedComment) {
+        return res.status(404).json({ success: false, error: "Comment not found" });
+      }
+      const adminUsername = await getSecret("ADMIN_USERNAME");
+      return res.status(200).json({
+        success: true,
+        comment: toPublicCommunityEntry({
+          ...updatedComment,
+          isAdmin: matchesAdminUsername(updatedComment.username, adminUsername),
+          isOwner: isCommunityEntryOwner(visitorSession, updatedComment),
+        }),
+      });
+    } catch (error) {
+      console.error(`Error updating comment "${commentId}" on post "${slug}":`, error);
+      return res.status(500).json({ success: false, error: "Failed to update comment" });
     }
   }
 
@@ -102,9 +183,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(403).json({ success: false, error: "Security check failed (CSRF). Please refresh." });
     }
 
-    const { slug, commentId } = req.body;
-
-    if (!slug || !commentId) {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { slug, commentId } = body;
+    if (typeof slug !== "string" || !slug || typeof commentId !== "string" || !commentId) {
       return res.status(400).json({ success: false, error: "Slug and commentId are required" });
     }
 
@@ -121,7 +202,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const visitorSession = await getVisitorSession(req);
 
       const isAdmin = !!adminSession;
-      const isAuthor = visitorSession && visitorSession.username === comment.username;
+      const isAuthor = isCommunityEntryOwner(visitorSession, comment);
 
       if (!isAdmin && !isAuthor) {
         return res.status(403).json({ success: false, error: "You are not authorized to delete this comment" });

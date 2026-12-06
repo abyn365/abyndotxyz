@@ -24,14 +24,28 @@ The site uses same-origin API routes. Production examples use `https://diri.pp.u
 | `GET /api/blog` | Lists published posts; an admin session also receives drafts. | Public, with extra results for admins. |
 | `GET /api/blog/:slug` | Returns a post, its likes, and its comments. | Published posts are public; drafts require an admin session. |
 | `POST /api/blog/comment` | Adds a comment. | Visitor session and CSRF token required. |
-| `DELETE /api/blog/comment` | Removes a comment. | Comment author or admin session, plus CSRF token. |
+| `PATCH /api/blog/comment` | Edits a comment. | Owning visitor session and CSRF token required. |
+| `DELETE /api/blog/comment` | Removes a comment. | Comment owner or admin session, plus CSRF token. |
 | `POST /api/blog/like` | Toggles a post like. | Visitor session and CSRF token required. |
 | `GET /api/guestbook` | Lists guestbook entries. | Public. |
 | `POST /api/guestbook` | Adds a guestbook entry. | Turnstile verification required. |
+| `PATCH /api/guestbook` | Edits a guestbook entry. | Owning visitor session and CSRF token required. |
+| `DELETE /api/guestbook` | Removes a guestbook entry. | Owning visitor session and CSRF token required. |
 | `POST /api/guestbook/like` | Toggles an entry like. | Visitor session and CSRF token required. |
 | `POST /api/guestbook/reply` | Adds a reply. | Visitor session and CSRF token required. |
 
 Authors whose username matches the configured `ADMIN_USERNAME` receive a public `isAdmin` marker in comment and guestbook responses. The configured username itself is not returned as a separate field.
+
+Owner mutations use JSON request bodies and the `x-csrf-token` header:
+
+| Request | JSON fields | Checks |
+| --- | --- | --- |
+| `PATCH /api/guestbook` | `id`, `message` | Requires a visitor session; `message` must be non-empty and at most 300 characters. The session's server-side account ID must match the entry's stored owner ID. |
+| `DELETE /api/guestbook` | `id` | Requires a visitor session whose server-side account ID matches the entry's stored owner ID. Admin moderation uses `/api/admin/community`. |
+| `PATCH /api/blog/comment` | `slug`, `commentId`, `content` | Requires a visitor session; `content` must be non-empty and at most 500 characters. The session's server-side account ID must match the comment's stored owner ID. |
+| `DELETE /api/blog/comment` | `slug`, `commentId` | Requires the owning visitor session or an admin session. |
+
+All four requests also require a valid CSRF token. Owner IDs and usernames are not accepted as ownership claims: ownership is checked against the stable account ID from the server session. Blog comment creation remains `POST /api/blog/comment` with `slug` and `content`; guestbook creation remains `POST /api/guestbook` with `name`, `message`, and the Turnstile `token`, and a logged-in visitor's name is taken from their session.
 
 Admin and visitor login endpoints accept five credential submissions per source IP in a fixed one-hour window. Further submissions return `429` with a `Retry-After` header; a successful login clears that IP's counter.
 
@@ -46,7 +60,9 @@ Admin and visitor login endpoints accept five credential submissions per source 
 | `POST /api/admin/security` | Adds an exact IPv4 or IPv6 address ban. | Admin session and CSRF token required. |
 | `DELETE /api/admin/security` | Removes an exact IP address ban. | Admin session and CSRF token required. |
 
-Visitor logs keep the pathname without query strings, suppress the same IP/path for 15 minutes, and accept at most 1,000 writes per UTC day. Rows older than 30 days are pruned when a visit is recorded or an admin reads the logs, so cleanup can be delayed during inactivity. When configured, VPNAPI.io lookups are limited to one per IP per UTC day and 800 reservations per UTC day; these flags never create bans automatically. See [Environment and Worker configuration](./configuration.md) for retention, caching, and secret setup.
+Visitor logs keep the pathname without query strings, suppress the same IP/path for 15 minutes, and accept at most 1,000 writes per UTC day. The admin view groups unique paths by IP in visit order and shows the latest visit time and security result. Rows older than 30 days are pruned when a visit is recorded or an admin reads the logs, so cleanup can be delayed during inactivity. When configured, VPNAPI.io lookups are limited to one per IP per UTC day and 800 reservations per UTC day; these flags never create bans automatically. See [Environment and Worker configuration](./configuration.md) for retention, caching, and secret setup.
+
+New guestbook entries and blog comments store the normalized `cf-connecting-ip` value as `authorIp` for admin moderation; an absent or invalid address is stored as null. Only `GET /api/admin/community` exposes `authorIp`; public community API responses omit it. Older guestbook entries and comments do not have a stored owner ID, so they cannot be edited or deleted by an owner. They are not attributed by username alone.
 
 ## Discord profile
 

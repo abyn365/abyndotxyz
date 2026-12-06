@@ -20,6 +20,7 @@ import { AdminBadge } from "../../components/AdminBadge";
 import { getComments, getLikes, getPostBySlug } from "../../lib/blog";
 import { getSecret } from "../../lib/secrets";
 import { matchesAdminUsername } from "../../lib/identity";
+import { toPublicCommunityEntry } from "../../lib/community";
 import { parseMarkdown } from "../../lib/markdown";
 
 interface BlogPost {
@@ -40,6 +41,7 @@ interface BlogComment {
   content: string;
   createdAt: number;
   isAdmin?: boolean;
+  isOwner?: boolean;
 }
 
 interface Props {
@@ -87,6 +89,11 @@ export default function BlogPostPage({
   const [newComment, setNewComment] = useState("");
   const [commentLoading, setCommentLoading] = useState(false);
   const [commentError, setCommentError] = useState("");
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editingCommentContent, setEditingCommentContent] = useState("");
+  const [commentActionLoading, setCommentActionLoading] = useState(false);
+  const [commentActionError, setCommentActionError] = useState("");
+  const [commentActionErrorId, setCommentActionErrorId] = useState<string | null>(null);
 
   // Admin status check
   const [isAdmin, setIsAdmin] = useState(false);
@@ -282,6 +289,9 @@ export default function BlogPostPage({
         if (statusData.success && statusData.csrfToken) {
           setVisitorToken(statusData.csrfToken);
         }
+        const commentsRes = await fetch(`/api/blog/${slug}`);
+        const commentsData = await commentsRes.json();
+        if (commentsData.success) setComments(commentsData.comments || []);
         setTimeout(() => setShowVisitorMenu(false), 1500);
       } else {
         setVisitorError(data.error || "Auth failed");
@@ -312,6 +322,9 @@ export default function BlogPostPage({
       if (statusData.success && statusData.csrfToken) {
         setVisitorToken(statusData.csrfToken);
       }
+      const commentsRes = await fetch(`/api/blog/${slug}`);
+      const commentsData = await commentsRes.json();
+      if (commentsData.success) setComments(commentsData.comments || []);
     } catch (e) {
       console.error("Logout error", e);
     }
@@ -375,6 +388,9 @@ export default function BlogPostPage({
   const handleDeleteComment = async (commentId: string) => {
     if (!confirm("Are you sure you want to delete this comment?")) return;
 
+    setCommentActionLoading(true);
+    setCommentActionError("");
+    setCommentActionErrorId(commentId);
     try {
       const res = await fetch("/api/blog/comment", {
         method: "DELETE",
@@ -385,11 +401,55 @@ export default function BlogPostPage({
         body: JSON.stringify({ slug, commentId }),
       });
       const data = await res.json();
-      if (data.success) {
-        setComments(comments.filter((c) => c.id !== commentId));
+      if (!res.ok || !data.success) {
+        setCommentActionError(data.error || "Could not delete this comment.");
+        return;
       }
-    } catch (e) {
-      console.error("Failed to delete comment", e);
+      setComments((current) => current.filter((comment) => comment.id !== commentId));
+      setCommentActionErrorId(null);
+    } catch {
+      setCommentActionError("Server error deleting this comment. Please try again.");
+    } finally {
+      setCommentActionLoading(false);
+    }
+  };
+
+  const handleUpdateComment = async (e: React.FormEvent, commentId: string) => {
+    e.preventDefault();
+    const content = editingCommentContent.trim();
+    if (!content) {
+      setCommentActionError("Comment cannot be empty.");
+      setCommentActionErrorId(commentId);
+      return;
+    }
+
+    setCommentActionLoading(true);
+    setCommentActionError("");
+    setCommentActionErrorId(commentId);
+    try {
+      const res = await fetch("/api/blog/comment", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-csrf-token": visitorToken,
+        },
+        body: JSON.stringify({ slug, commentId, content }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setCommentActionError(data.error || "Could not update this comment.");
+        return;
+      }
+      setComments((current) =>
+        current.map((comment) => comment.id === commentId ? data.comment : comment)
+      );
+      setEditingCommentId(null);
+      setEditingCommentContent("");
+      setCommentActionErrorId(null);
+    } catch {
+      setCommentActionError("Server error updating this comment. Please try again.");
+    } finally {
+      setCommentActionLoading(false);
     }
   };
 
@@ -883,9 +943,8 @@ export default function BlogPostPage({
                       }
                     );
 
-                    const isAuthor =
-                      visitor && visitor.username === comment.username;
-                    const canDelete = isAdmin || isAuthor;
+                    const isOwner = Boolean(visitor && comment.isOwner);
+                    const canDelete = isAdmin || isOwner;
 
                     return (
                       <div
@@ -893,7 +952,7 @@ export default function BlogPostPage({
                         className="group relative flex flex-col justify-between space-y-2 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] p-4 transition-all hover:shadow-[var(--card-shadow)]"
                       >
                         <div className="flex items-start justify-between gap-4">
-                          <div className="space-y-1">
+                          <div className="min-w-0 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-xs font-bold text-[var(--text-primary)]">
                                 {comment.username}
@@ -903,21 +962,94 @@ export default function BlogPostPage({
                                 {date}
                               </span>
                             </div>
-                            <p className="whitespace-pre-wrap text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
-                              {comment.content}
-                            </p>
+                            {editingCommentId === comment.id ? (
+                              <form
+                                onSubmit={(event) => handleUpdateComment(event, comment.id)}
+                                className="mt-2 space-y-2"
+                              >
+                                <label
+                                  htmlFor={`edit-comment-${comment.id}`}
+                                  className="block text-xs font-medium text-[var(--text-secondary)]"
+                                >
+                                  Edit your comment
+                                </label>
+                                <textarea
+                                  id={`edit-comment-${comment.id}`}
+                                  autoFocus
+                                  required
+                                  rows={3}
+                                  maxLength={500}
+                                  value={editingCommentContent}
+                                  onChange={(event) => setEditingCommentContent(event.target.value)}
+                                  className="w-full resize-y rounded-xl border border-[var(--card-border)] bg-black/10 px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:text-sm"
+                                />
+                                <div className="flex flex-wrap gap-2">
+                                  <button
+                                    type="submit"
+                                    disabled={commentActionLoading || !editingCommentContent.trim()}
+                                    className="min-h-11 rounded-lg bg-[var(--accent)] px-3 text-xs font-bold text-[var(--accent-text)] transition-opacity hover:opacity-90 active:opacity-70 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    {commentActionLoading ? "Saving..." : "Save"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={commentActionLoading}
+                                    onClick={() => {
+                                      setEditingCommentId(null);
+                                      setEditingCommentContent("");
+                                      setCommentActionError("");
+                                      setCommentActionErrorId(null);
+                                    }}
+                                    className="min-h-11 rounded-lg bg-white/5 px-3 text-xs font-bold text-[var(--text-secondary)] transition-colors hover:bg-white/10 active:bg-white/15 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              </form>
+                            ) : (
+                              <p className="break-words whitespace-pre-wrap text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
+                                {comment.content}
+                              </p>
+                            )}
                           </div>
 
                           {canDelete && (
-                            <button
-                              onClick={() => handleDeleteComment(comment.id)}
-                              className="shrink-0 rounded-full p-1 text-neutral-500 transition-colors hover:text-red-400"
-                              title="Delete comment"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            <div className="flex shrink-0 items-center gap-1">
+                              {isOwner && editingCommentId !== comment.id && (
+                                <button
+                                  type="button"
+                                  disabled={commentActionLoading}
+                                  onClick={() => {
+                                    setEditingCommentId(comment.id);
+                                    setEditingCommentContent(comment.content);
+                                    setCommentActionError("");
+                                    setCommentActionErrorId(null);
+                                  }}
+                                  className="min-h-11 min-w-11 rounded px-2 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] active:opacity-70 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  Edit
+                                </button>
+                              )}
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  disabled={commentActionLoading}
+                                  onClick={() => handleDeleteComment(comment.id)}
+                                  className="flex min-h-11 min-w-11 items-center justify-center rounded px-2 text-[var(--text-secondary)] transition-colors hover:text-red-400 active:text-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+                                  aria-label={`Delete ${comment.username}'s comment`}
+                                  title="Delete comment"
+                                >
+                                  <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
                           )}
                         </div>
+                        {commentActionError && commentActionErrorId === comment.id && (
+                          <p role="alert" className="text-xs font-semibold text-red-400">
+                            {commentActionError}
+                          </p>
+                        )}
                       </div>
                     );
                   })
@@ -1075,7 +1207,7 @@ export const getServerSideProps: GetServerSideProps = async ({ params }) => {
         likes,
         comments: comments
           .sort((a, b) => a.createdAt - b.createdAt)
-          .map((comment) => ({
+          .map((comment) => toPublicCommunityEntry({
             ...comment,
             isAdmin: matchesAdminUsername(comment.username, adminUsername),
           })),

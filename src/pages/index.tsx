@@ -23,7 +23,11 @@ import {
 import { FiInstagram } from "react-icons/fi";
 import { useLanyard } from "../hooks/useLanyard";
 import useDiscordProfile from "../hooks/useDiscordProfile";
-import { DISCORD_ID, transformPresence } from "../lib/discord";
+import {
+  DISCORD_ID,
+  hasActiveDiscordActivity,
+  transformPresence,
+} from "../lib/discord";
 import DiscordNameplateAnimation from "../components/DiscordNameplateAnimation";
 import {
   getDiscordProfileBackgroundColor,
@@ -49,6 +53,7 @@ interface GuestbookMessage {
   timestamp: number;
   likes?: string[];
   isAdmin?: boolean;
+  isOwner?: boolean;
   replies?: GuestbookReply[];
 }
 
@@ -262,6 +267,11 @@ export default function Home() {
   const [guestbookLoading, setGuestbookLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
+  const [editingGuestbookId, setEditingGuestbookId] = useState<string | null>(null);
+  const [editingGuestbookMessage, setEditingGuestbookMessage] = useState("");
+  const [guestbookActionLoading, setGuestbookActionLoading] = useState(false);
+  const [guestbookActionError, setGuestbookActionError] = useState("");
+  const [guestbookActionEntryId, setGuestbookActionEntryId] = useState<string | null>(null);
 
   // Visitor Auth states
   const [visitor, setVisitor] = useState<{ username: string } | null>(null);
@@ -477,6 +487,76 @@ export default function Home() {
       setErrorMsg("Server error. Please try again later.");
     } finally {
       setGuestbookLoading(false);
+    }
+  };
+
+  const handleGuestbookEdit = async (e: React.FormEvent, id: string) => {
+    e.preventDefault();
+    setGuestbookActionEntryId(id);
+    const message = editingGuestbookMessage.trim();
+    if (!message) {
+      setGuestbookActionError("Message cannot be empty.");
+      return;
+    }
+
+    setGuestbookActionLoading(true);
+    setGuestbookActionError("");
+    setGuestbookActionEntryId(id);
+    try {
+      const res = await fetch("/api/guestbook", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-csrf-token": visitorToken,
+        },
+        body: JSON.stringify({ id, message }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setGuestbookActionError(data.error || "Could not update this entry.");
+        return;
+      }
+      setMessages((current) =>
+        current.map((entry) => entry.id === id ? data.entry : entry)
+      );
+      setEditingGuestbookId(null);
+      setEditingGuestbookMessage("");
+      setGuestbookActionEntryId(null);
+    } catch {
+      setGuestbookActionError("Server error updating this entry. Please try again.");
+    } finally {
+      setGuestbookActionLoading(false);
+    }
+  };
+
+  const handleGuestbookDelete = async (id: string) => {
+    if (!window.confirm("Delete your guestbook entry?")) return;
+
+    setGuestbookActionLoading(true);
+    setGuestbookActionError("");
+    setGuestbookActionEntryId(id);
+    try {
+      const res = await fetch("/api/guestbook", {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          "x-csrf-token": visitorToken,
+        },
+        body: JSON.stringify({ id }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setGuestbookActionError(data.error || "Could not delete this entry.");
+        return;
+      }
+      setMessages((current) => current.filter((entry) => entry.id !== id));
+      setEditingGuestbookId(null);
+      setEditingGuestbookMessage("");
+      setGuestbookActionEntryId(null);
+    } catch {
+      setGuestbookActionError("Server error deleting this entry. Please try again.");
+    } finally {
+      setGuestbookActionLoading(false);
     }
   };
 
@@ -1173,7 +1253,7 @@ export default function Home() {
             />
 
             <div className="rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] p-4">
-              <TimeWeather />
+              <TimeWeather isDiscordActive={hasActiveDiscordActivity(presence)} />
             </div>
           </div>
         )}
@@ -1449,7 +1529,7 @@ export default function Home() {
                         className="group relative flex flex-col justify-between gap-1 rounded-lg border border-white/5 bg-black/15 p-2.5 transition-colors hover:bg-black/25"
                       >
                         <div className="flex items-start justify-between gap-3">
-                          <div className="flex-1">
+                          <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="text-xs font-bold text-neutral-200">
                                 {msg.name}
@@ -1459,12 +1539,79 @@ export default function Home() {
                                 {dateString} · {timeString}
                               </span>
                             </div>
-                            <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-neutral-400">
-                              {msg.message}
-                            </p>
+                            {editingGuestbookId === msg.id ? (
+                              <form
+                                onSubmit={(event) => handleGuestbookEdit(event, msg.id)}
+                                className="mt-2 space-y-2"
+                              >
+                                <label className="block text-xs text-[var(--text-secondary)]">
+                                  Edit your message
+                                  <textarea
+                                    autoFocus
+                                    required
+                                    rows={3}
+                                    maxLength={300}
+                                    value={editingGuestbookMessage}
+                                    onChange={(event) => setEditingGuestbookMessage(event.target.value)}
+                                    className="mt-1 w-full resize-y rounded border border-[var(--card-border)] bg-[var(--bg-primary)] px-2 py-1.5 text-sm text-[var(--text-primary)]"
+                                  />
+                                </label>
+                                <div className="flex flex-wrap gap-2">
+                                  <button
+                                    type="submit"
+                                    disabled={guestbookActionLoading || !editingGuestbookMessage.trim()}
+                                    className="min-h-11 rounded bg-[var(--accent)] px-3 text-xs font-bold text-[var(--accent-text)] transition-opacity hover:opacity-90 active:opacity-70 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    {guestbookActionLoading ? "Saving..." : "Save"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={guestbookActionLoading}
+                                    onClick={() => {
+                                      setEditingGuestbookId(null);
+                                      setEditingGuestbookMessage("");
+                                      setGuestbookActionError("");
+                                      setGuestbookActionEntryId(null);
+                                    }}
+                                    className="min-h-11 rounded bg-white/5 px-3 text-xs font-bold text-neutral-400 transition-colors hover:bg-white/10 active:bg-white/15 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              </form>
+                            ) : (
+                              <p className="mt-1 break-words whitespace-pre-wrap text-xs leading-5 text-neutral-400">
+                                {msg.message}
+                              </p>
+                            )}
                           </div>
 
                           <div className="flex shrink-0 items-center gap-1.5">
+                            {visitor && msg.isOwner && editingGuestbookId !== msg.id && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={guestbookActionLoading}
+                                  onClick={() => {
+                                    setEditingGuestbookId(msg.id);
+                                    setEditingGuestbookMessage(msg.message);
+                                    setGuestbookActionError("");
+                                    setGuestbookActionEntryId(null);
+                                  }}
+                                  className="min-h-11 min-w-11 px-2 text-[10px] font-bold uppercase text-neutral-500 transition-colors hover:text-neutral-300 active:opacity-70 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={guestbookActionLoading}
+                                  onClick={() => handleGuestbookDelete(msg.id)}
+                                  className="min-h-11 min-w-11 px-2 text-[10px] font-bold uppercase text-neutral-500 transition-colors hover:text-red-400 active:opacity-70 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  Delete
+                                </button>
+                              </>
+                            )}
                             {/* Reply button */}
                             <button
                               type="button"
@@ -1502,6 +1649,11 @@ export default function Home() {
                             </button>
                           </div>
                         </div>
+                        {guestbookActionError && guestbookActionEntryId === msg.id && (
+                          <p role="alert" className="text-xs font-semibold text-[var(--text-error)]">
+                            {guestbookActionError}
+                          </p>
+                        )}
 
                         {/* Likes List */}
                         {likesList.length > 0 && (

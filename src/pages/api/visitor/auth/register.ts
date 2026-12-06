@@ -63,14 +63,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const passwordHash = await hashPassword(password);
 
     // 4. Save to database
+    const accountId = crypto.randomUUID();
     await kv.set(`visitor:user:${cleanUsername}`, {
       username: cleanUsername,
       hash: passwordHash,
+      accountId,
       createdAt: Date.now(),
     });
 
     // 5. Establish Session
-    await createVisitorSession(res, cleanUsername);
+    await createVisitorSession(res, cleanUsername, accountId);
 
     // Send Discord Webhook notification
     try {

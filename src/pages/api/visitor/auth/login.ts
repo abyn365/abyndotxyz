@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { kv } from "../../../../lib/kv";
-import { createVisitorSession, verifyCsrfRequest } from "../../../../lib/auth";
+import { createVisitorSession, getVisitorAccountId, verifyCsrfRequest } from "../../../../lib/auth";
 import { verifyPassword } from "../../../../lib/password";
 import { getSecret } from "../../../../lib/secrets";
 import {
@@ -114,7 +114,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     // 4. Create Session
-    await createVisitorSession(res, cleanUsername);
+    const accountId = await getVisitorAccountId(cleanUsername);
+    if (!accountId) {
+      return res.status(503).json({ success: false, error: "Visitor account is temporarily unavailable" });
+    }
+
+    await createVisitorSession(res, cleanUsername, accountId);
     await kv.del(failKey);
     return res.status(200).json({ success: true, user: { username: cleanUsername } });
   } catch (error) {

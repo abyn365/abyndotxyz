@@ -1,6 +1,7 @@
 import { mock, describe, expect, it, beforeEach, afterEach } from "bun:test";
 import { render, screen, waitFor } from '@testing-library/react';
-import TimeWeather from '../components/TimeWeather';
+import TimeWeather, { shouldShowAwakeStatus } from '../components/TimeWeather';
+import { hasActiveDiscordActivity } from '../lib/discord';
 
 const sample = {
   time: '2026-06-16T17:45',
@@ -31,6 +32,36 @@ describe('TimeWeather', () => {
 
   afterEach(() => {
     global.fetch = originalFetch;
+  });
+
+  it('overrides sleeping hours for active Discord activities', () => {
+    const active = hasActiveDiscordActivity({
+      activities: [{ name: 'Playing a game', type: 0 }],
+      spotify: null,
+    });
+
+    expect(shouldShowAwakeStatus(2, active)).toBe(true);
+    expect(shouldShowAwakeStatus(2, false)).toBe(false);
+    expect(
+      hasActiveDiscordActivity({
+        activities: [{ name: 'Custom Status', type: 4 }],
+        spotify: null,
+      })
+    ).toBe(false);
+  });
+
+  it('treats Spotify listening as an active Discord activity', () => {
+    expect(
+      hasActiveDiscordActivity({
+        activities: [],
+        spotify: {
+          album: 'Album',
+          album_art_url: '',
+          artist: 'Artist',
+          song: 'Song',
+        },
+      })
+    ).toBe(true);
   });
 
   it('renders moon for time and weather when API reports isDay false (night)', async () => {

@@ -1,8 +1,9 @@
 import type { NextApiRequest, NextApiResponse } from "next";
-import { getAdminSession, verifyCsrfRequest } from "../../../lib/auth";
+import { getAdminSession, getVisitorSession, verifyCsrfRequest } from "../../../lib/auth";
 import { getPostBySlug, savePost, deletePost, getLikes, getComments } from "../../../lib/blog";
 import { getSecret } from "../../../lib/secrets";
 import { matchesAdminUsername } from "../../../lib/identity";
+import { isCommunityEntryOwner, toPublicCommunityEntry } from "../../../lib/community";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const { slug } = req.query;
@@ -30,6 +31,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const likes = await getLikes(slug);
       const adminUsername = await getSecret("ADMIN_USERNAME");
       const comments = await getComments(slug);
+      const visitorSession = await getVisitorSession(req);
 
       return res.status(200).json({
         success: true,
@@ -37,9 +39,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         likes,
         comments: comments
           .sort((a, b) => a.createdAt - b.createdAt)
-          .map((comment) => ({
+          .map((comment) => toPublicCommunityEntry({
             ...comment,
             isAdmin: matchesAdminUsername(comment.username, adminUsername),
+            isOwner: isCommunityEntryOwner(visitorSession, comment),
           })),
       });
     } catch (error) {

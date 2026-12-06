@@ -90,11 +90,11 @@ class MemoryStatement implements D1PreparedStatement {
       return { success: true, results: results as Row[] };
     }
 
-    if (this.query.includes("FROM site_ip_visits ORDER BY")) {
-      const [limit] = this.values as [number];
+    if (this.query.includes("FROM site_ip_visits WHERE visited_at >= ? ORDER BY")) {
+      const [visitedAfter] = this.values as [number];
       const results = [...this.database.visits]
-        .sort((a, b) => b.visited_at - a.visited_at)
-        .slice(0, limit);
+        .filter((visit) => visit.visited_at >= visitedAfter)
+        .sort((a, b) => a.visited_at - b.visited_at || a.id - b.id);
       return { success: true, results: results as Row[] };
     }
 
@@ -275,6 +275,54 @@ describe("IP security storage and lookups", () => {
     expect(vpnCalls).toBe(0);
     expect(database.visits[0]?.lookup_status).toBe("checked");
     expect(JSON.parse(database.visits[0]?.network || "null")).toEqual({ name: "Cached ISP" });
+  });
+
+  test("groups paths by IP in visit order and uses the latest visit details", async () => {
+    const ip = "192.0.2.11";
+    const now = Date.now();
+    database.visits.push(
+      {
+        id: 1,
+        ip,
+        path: "/",
+        visited_at: now - 120_000,
+        lookup_status: "unavailable",
+        security: null,
+        location: null,
+        network: null,
+      },
+      {
+        id: 2,
+        ip,
+        path: "/admin",
+        visited_at: now - 60_000,
+        lookup_status: "checked",
+        security: JSON.stringify({ vpn: false, proxy: false, tor: false, relay: false }),
+        location: JSON.stringify({ city: "Yogyakarta" }),
+        network: null,
+      },
+      {
+        id: 3,
+        ip,
+        path: "/",
+        visited_at: now,
+        lookup_status: "checked",
+        security: JSON.stringify({ vpn: false, proxy: false, tor: false, relay: false }),
+        location: JSON.stringify({ city: "Yogyakarta" }),
+        network: null,
+      }
+    );
+
+    const visits = await ipSecurity.getRecentIpVisits();
+    expect(visits).toHaveLength(1);
+    expect(visits[0]).toMatchObject({
+      id: 3,
+      ip,
+      paths: ["/", "/admin"],
+      visitedAt: now,
+      lookupStatus: "checked",
+      location: { city: "Yogyakarta" },
+    });
   });
 
   test("limits duplicate log entries and total daily writes", async () => {

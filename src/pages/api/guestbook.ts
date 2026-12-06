@@ -1,8 +1,10 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { kv } from "../../lib/kv";
-import { getVisitorSession } from "../../lib/auth";
+import { getVisitorSession, verifyCsrfRequest } from "../../lib/auth";
 import { getSecret } from "../../lib/secrets";
 import { matchesAdminUsername } from "../../lib/identity";
+import { isCommunityEntryOwner, toPublicCommunityEntry } from "../../lib/community";
+import { normalizeIp } from "../../lib/ip-security";
 
 interface GuestbookEntry {
   id: string;
@@ -11,6 +13,8 @@ interface GuestbookEntry {
   timestamp: number;
   likes?: string[];
   isAdmin?: boolean;
+  ownerId?: string;
+  authorIp?: string | null;
   replies?: GuestbookReply[];
 }
 
@@ -34,11 +38,13 @@ export default async function handler(
     try {
       const messages = (await kv.get<GuestbookEntry[]>("guestbook")) || [];
       const adminUsername = await getSecret("ADMIN_USERNAME");
+      const session = await getVisitorSession(req);
       const sorted = [...messages]
         .sort((a, b) => b.timestamp - a.timestamp)
         .map((entry) => ({
-          ...entry,
+          ...toPublicCommunityEntry(entry),
           isAdmin: entry.isAdmin || matchesAdminUsername(entry.name, adminUsername),
+          isOwner: isCommunityEntryOwner(session, entry),
           replies: entry.replies?.map((reply) => ({
             ...reply,
             isAdmin: reply.isAdmin || matchesAdminUsername(reply.username, adminUsername),
@@ -156,6 +162,12 @@ export default async function handler(
         message: cleanMessage,
         timestamp: Date.now(),
         likes: [],
+        ownerId: session?.accountId,
+        authorIp: normalizeIp(
+          typeof req.headers["cf-connecting-ip"] === "string"
+            ? req.headers["cf-connecting-ip"]
+            : ""
+        ),
         isAdmin: matchesAdminUsername(cleanName, await getSecret("ADMIN_USERNAME")),
       };
 
@@ -181,10 +193,106 @@ export default async function handler(
         console.error("Failed to send guestbook webhook:", whErr);
       }
 
-      return res.status(200).json({ success: true, entry: newEntry });
+      return res.status(200).json({
+        success: true,
+        entry: toPublicCommunityEntry({
+          ...newEntry,
+          isOwner: isCommunityEntryOwner(session, newEntry),
+        }),
+      });
     } catch (dbErr) {
       console.error("Guestbook POST DB error:", dbErr);
       return res.status(500).json({ success: false, error: "Database save failed" });
+    }
+  }
+
+  if (req.method === "PATCH" || req.method === "DELETE") {
+    if (!(await verifyCsrfRequest(req))) {
+      return res.status(403).json({ success: false, error: "Security check failed (CSRF). Please refresh." });
+    }
+
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { id, message } = body;
+    if (typeof id !== "string" || !id || id.length > 100) {
+      return res.status(400).json({ success: false, error: "A valid entry ID is required" });
+    }
+
+    const session = await getVisitorSession(req);
+    if (!session) {
+      return res.status(401).json({ success: false, error: "You must be signed in to manage entries" });
+    }
+
+    if (req.method === "PATCH") {
+      if (typeof message !== "string") {
+        return res.status(400).json({ success: false, error: "Message is required" });
+      }
+      const cleanMessage = sanitize(message);
+      if (!cleanMessage) {
+        return res.status(400).json({ success: false, error: "Message cannot be empty" });
+      }
+      if (cleanMessage.length > 300) {
+        return res.status(400).json({ success: false, error: "Message must be under 300 characters" });
+      }
+
+      let blockedWords: string[];
+      try {
+        blockedWords = (await kv.get<string[]>("admin:blocked_words")) || [];
+      } catch (error) {
+        console.error("Guestbook moderation lookup failed:", error);
+        return res.status(503).json({ success: false, error: "Guestbook moderation is temporarily unavailable." });
+      }
+      if (blockedWords.some((word) => cleanMessage.toLowerCase().includes(word))) {
+        return res.status(400).json({ success: false, error: "Your message contains prohibited terms." });
+      }
+
+      try {
+        const entries = (await kv.get<GuestbookEntry[]>("guestbook")) || [];
+        const entry = entries.find((candidate) => candidate.id === id);
+        if (!entry) {
+          return res.status(404).json({ success: false, error: "Guestbook entry not found" });
+        }
+        if (!isCommunityEntryOwner(session, entry)) {
+          return res.status(403).json({ success: false, error: "You are not authorized to edit this entry" });
+        }
+
+        const updatedEntry = { ...entry, message: cleanMessage };
+        await kv.update<GuestbookEntry[]>(
+          "guestbook",
+          (current) => current.map((candidate) => candidate.id === id ? updatedEntry : candidate),
+          []
+        );
+        return res.status(200).json({
+          success: true,
+          entry: toPublicCommunityEntry({
+            ...updatedEntry,
+            isOwner: isCommunityEntryOwner(session, updatedEntry),
+          }),
+        });
+      } catch (error) {
+        console.error("Guestbook PATCH error:", error);
+        return res.status(500).json({ success: false, error: "Failed to update guestbook entry" });
+      }
+    }
+
+    try {
+      const entries = (await kv.get<GuestbookEntry[]>("guestbook")) || [];
+      const entry = entries.find((candidate) => candidate.id === id);
+      if (!entry) {
+        return res.status(404).json({ success: false, error: "Guestbook entry not found" });
+      }
+      if (!isCommunityEntryOwner(session, entry)) {
+        return res.status(403).json({ success: false, error: "You are not authorized to delete this entry" });
+      }
+
+      await kv.update<GuestbookEntry[]>(
+        "guestbook",
+        (current) => current.filter((candidate) => candidate.id !== id),
+        []
+      );
+      return res.status(200).json({ success: true });
+    } catch (error) {
+      console.error("Guestbook DELETE error:", error);
+      return res.status(500).json({ success: false, error: "Failed to delete guestbook entry" });
     }
   }
 

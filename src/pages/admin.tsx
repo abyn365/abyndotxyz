@@ -62,6 +62,7 @@ interface ModeratedGuestbookEntry {
   name: string;
   message: string;
   timestamp: number;
+  authorIp?: string | null;
 }
 
 interface ModeratedComment {
@@ -71,12 +72,13 @@ interface ModeratedComment {
   createdAt: number;
   slug: string;
   title: string;
+  authorIp?: string | null;
 }
 
 interface IpVisit {
   id: number;
   ip: string;
-  path: string;
+  paths: string[];
   visitedAt: number;
   lookupStatus: IpSecurityData["lookupStatus"];
   security: IpSecurityData["security"];
@@ -2213,6 +2215,9 @@ export default function AdminDashboard() {
                               {entry.name}
                             </strong>
                             {matchesAdminUsername(entry.name, adminUser) && <AdminBadge />}
+                            <span className="break-all font-mono text-xs text-[var(--text-secondary)]">
+                              IP: {entry.authorIp || "not recorded"}
+                            </span>
                             <time className="text-xs text-[var(--text-secondary)]">
                               {new Date(entry.timestamp).toLocaleString()}
                             </time>
@@ -2248,6 +2253,9 @@ export default function AdminDashboard() {
                               {comment.username}
                             </strong>
                             {matchesAdminUsername(comment.username, adminUser) && <AdminBadge />}
+                            <span className="break-all font-mono text-xs text-[var(--text-secondary)]">
+                              IP: {comment.authorIp || "not recorded"}
+                            </span>
                             <time className="text-xs text-[var(--text-secondary)]">
                               {new Date(comment.createdAt).toLocaleString()}
                             </time>
@@ -2451,7 +2459,7 @@ export default function AdminDashboard() {
                                 </time>
                               </div>
                               <p className="break-all text-xs text-[var(--text-secondary)]">
-                                {visit.path}
+                                {visit.paths.join(" ; ")}
                               </p>
                               <p className="break-words text-xs text-[var(--text-secondary)]">
                                 {visit.lookupStatus === "checked"

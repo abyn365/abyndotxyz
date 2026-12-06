@@ -28,6 +28,8 @@ export interface BlogComment {
   username: string;
   content: string;
   createdAt: number;
+  ownerId?: string;
+  authorIp?: string | null;
 }
 
 // Helper to filter metadata from a BlogPost
@@ -110,12 +112,20 @@ export async function getComments(slug: string): Promise<BlogComment[]> {
   return (await kv.get<BlogComment[]>(`blog:comments:${slug}`)) || [];
 }
 
-export async function addComment(slug: string, username: string, content: string): Promise<BlogComment> {
+export async function addComment(
+  slug: string,
+  username: string,
+  content: string,
+  ownerId?: string,
+  authorIp?: string | null
+): Promise<BlogComment> {
   const newComment: BlogComment = {
     id: crypto.randomUUID(),
     username,
     content: content.trim(),
     createdAt: Date.now(),
+    ownerId,
+    authorIp,
   };
 
   await kv.update<BlogComment[]>(
@@ -133,4 +143,25 @@ export async function deleteComment(slug: string, commentId: string): Promise<vo
     (comments) => comments.filter((comment) => comment.id !== commentId),
     []
   );
+}
+
+export async function updateComment(
+  slug: string,
+  commentId: string,
+  content: string
+): Promise<BlogComment | null> {
+  let updatedComment: BlogComment | null = null;
+  await kv.update<BlogComment[]>(
+    `blog:comments:${slug}`,
+    (comments) => {
+      updatedComment = null;
+      return comments.map((comment) => {
+        if (comment.id !== commentId) return comment;
+        updatedComment = { ...comment, content: content.trim() };
+        return updatedComment;
+      });
+    },
+    []
+  );
+  return updatedComment;
 }
