@@ -8,6 +8,7 @@ const NAV = [
   { label: "Uses", href: "/uses" },
   { label: "Blog", href: "/blog" },
   { label: "Photos", href: "/photos" },
+  { label: "Music", href: "/music" },
 ];
 
 export default function Navbar() {

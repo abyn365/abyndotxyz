@@ -48,7 +48,11 @@ function MyApp({ Component, pageProps }: AppProps) {
         <meta name="theme-color" content="#101213" />
       </Head>
 
-      <div className="site-shell relative isolate min-h-screen">
+      <div
+        className={`site-shell relative isolate min-h-screen ${
+          router.pathname === "/" ? "site-shell--home" : ""
+        }`}
+      >
         <InteractiveBackground />
         <div className="relative z-10">
           <a className="skip-link" href="#site-content">

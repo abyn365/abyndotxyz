@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Script from "next/script";
+import Link from "next/link";
+import type { GetServerSideProps } from "next";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   Globe,
@@ -31,11 +33,10 @@ import {
 } from "../lib/discord";
 import DiscordNameplateAnimation from "../components/DiscordNameplateAnimation";
 import {
-  getDiscordProfileBackgroundColor,
-  getDiscordProfileBannerUrl,
   getDiscordNameplateAnimationUrl,
   getDiscordNameplateUrl,
 } from "../lib/discord-profile";
+import { getPhotos, type Photo } from "../lib/photos";
 import TimeWeather from "../components/TimeWeather";
 import Projects from "../components/Projects";
 import { PageFooter } from "../components/PageFooter";
@@ -213,7 +214,7 @@ const ROTATING_ROLES = ["Fullstack Dev", "Web & UI Designer", "Music Enthusiast"
 // Bio Description Text Configuration - Set to empty string or null to omit
 const BIO_TEXT = "";
 
-export default function Home() {
+export default function Home({ photos }: { photos: Photo[] }) {
   const {
     presence,
     loading: presenceLoading,
@@ -240,9 +241,6 @@ export default function Home() {
       })
       .catch((err) => console.error("Error loading web badges:", err));
   }, []);
-  const [activeTab, setActiveTab] = useState<
-    "activity" | "projects" | "guestbook"
-  >("activity");
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [selectedGameName, setSelectedGameName] = useState<string | null>(null);
   const [selectedGuildId, setSelectedGuildId] = useState<string | null>(null);
@@ -401,8 +399,6 @@ export default function Home() {
     const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
     if (!siteKey) return;
 
-    let checkInterval: NodeJS.Timeout;
-
     const initWidget = () => {
       const win = window as any;
       if (win.turnstile && turnstileContainerRef.current) {
@@ -421,14 +417,12 @@ export default function Home() {
       }
     };
 
-    if (activeTab === "guestbook") {
-      checkInterval = setInterval(initWidget, 500);
-    }
+    const checkInterval = setInterval(initWidget, 500);
 
     return () => {
       clearInterval(checkInterval);
     };
-  }, [activeTab]);
+  }, []);
 
   // Handle Clipboard Copy
   const handleCopyUsername = () => {
@@ -828,26 +822,6 @@ export default function Home() {
     (presence as any)?.discord_user?.clan;
 
   // Banner Style
-  const bannerHash = profileData?.user?.banner;
-  const isAnimatedBanner = bannerHash?.startsWith("a_");
-  const bannerStyle = isAnimatedBanner
-    ? {
-        backgroundImage: `url(https://dcdn.dstn.to/banners/${DISCORD_ID})`,
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-      }
-    : bannerHash
-    ? {
-        backgroundImage: `url(https://cdn.discordapp.com/banners/${DISCORD_ID}/${bannerHash}.png?size=1024)`,
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-      }
-    : profileData?.user?.banner_color
-    ? { backgroundColor: profileData.user.banner_color }
-    : {
-        background: "linear-gradient(135deg, #16171a 0%, #0d0e10 100%)",
-      };
-
   const hasTiktokConnection = profileData?.connected_accounts?.some(
     (acc) => acc.type === "tiktok"
   );
@@ -875,7 +849,7 @@ export default function Home() {
       initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: prefersReducedMotion ? 0 : 0.28 }}
-      className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12"
+      className="home-page"
     >
       {/* Script for CF Turnstile */}
       <Script
@@ -883,22 +857,27 @@ export default function Home() {
         strategy="afterInteractive"
       />
 
-      {/* ── Discord Profile Card ── */}
       <motion.div
-        className="discord-glass-panel profile-shell mb-8 flex flex-col overflow-hidden border border-[var(--discord-card-border)] cursor-default"
-        style={{ transformStyle: "preserve-3d", willChange: "transform" }}
+        className="discord-glass-panel profile-shell home-profile mb-8 flex flex-col"
       >
-        {/* Banner Section */}
-        <div
-          className="relative h-36 w-full shrink-0 bg-cover bg-center sm:h-44"
-          style={bannerStyle}
-        >
-          {/* Dark tint overlay */}
-          <div className="absolute inset-0 bg-black/15" />
-
-          {/* Dynamic Lanyard Custom Status Pill Floating on Banner */}
+        <section className="home-scene-hero" aria-label="Yogyakarta live pixel scene">
+          <iframe
+            src="/tugu-yogyakarta.html"
+            title="Live pixel-art scene of Yogyakarta"
+            width="1600"
+            height="680"
+            className="home-scene-frame"
+            loading="eager"
+          />
+          <div className="home-scene-title">
+            <h1>
+              {profileData?.user?.global_name ||
+                profileData?.user?.username ||
+                "Abyan"}
+            </h1>
+            <p>Yogyakarta, Indonesia</p>
           {customStatus && (customStatus.state || customStatus.emoji) && (
-            <div className="absolute bottom-3 left-28 flex max-w-[200px] items-center gap-1.5 truncate rounded-full border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)]/80 px-3 py-1 text-[10px] text-[var(--discord-card-text)] backdrop-blur-md sm:max-w-xs">
+            <p className="home-custom-status">
               {customStatus.emoji &&
                 (customStatus.emoji.id ? (
                   <img
@@ -915,12 +894,12 @@ export default function Home() {
               {customStatus.state && (
                 <span className="truncate">{customStatus.state}</span>
               )}
-            </div>
+            </p>
           )}
-        </div>
+          </div>
+        </section>
 
-        {/* Card Body */}
-        <div className="relative flex flex-col px-5 pb-6 pt-0 sm:px-8 sm:pb-8">
+        <div className="home-profile-body relative flex flex-col px-5 pb-6 pt-0 sm:px-8 sm:pb-8">
           {/* Avatar placement */}
           <div className="relative z-10 -mt-10 mb-3 w-fit">
             <div className="relative h-20 w-20 rounded-full border-4 border-[var(--bg-primary)] bg-neutral-900">
@@ -966,9 +945,9 @@ export default function Home() {
             )}
             <div className="relative z-10 flex min-w-0 flex-col gap-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="break-words font-display text-3xl font-bold leading-tight tracking-tight text-[var(--discord-card-text)] sm:text-5xl">
+                <h2 className="break-words font-display text-3xl font-bold leading-tight tracking-tight text-[var(--discord-card-text)] sm:text-5xl">
                   {profileData?.user?.global_name || profileData?.user?.username || "abyn"}
-                </h1>
+                </h2>
 
                 {/* Guild Tag NBHD */}
                 {primaryGuild?.tag && (
@@ -1087,7 +1066,7 @@ export default function Home() {
             <h2 className="profile-section-heading">
               About Me
             </h2>
-            <div className="rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] p-3 text-xs leading-5 text-[var(--discord-card-text)]">
+            <div className="home-about-copy text-xs leading-5 text-[var(--discord-card-text)]">
               {/* Dynamic Discord Profile Endpoint Bio Component */}
               {profileLoading ? (
                 <div className={`mt-0.5 space-y-2 ${BIO_TEXT ? "border-b border-[var(--discord-card-border)] pb-2 mb-2.5" : ""}`}>
@@ -1204,37 +1183,15 @@ export default function Home() {
         </div>
       </motion.div>
 
-      {/* ── Sub-navigation Tabs ── */}
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.1 }}
-        transition={{ duration: 0.35, ease: [0.25, 0.8, 0.25, 1] }}
-      >
-      <div className="home-tabs mb-4 flex gap-4 border-b border-[var(--discord-card-border)]">
-        {(["activity", "projects", "guestbook"] as const).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            aria-pressed={activeTab === tab}
-            className={`-mb-px flex min-h-11 items-center justify-center border-b-2 px-2 text-xs font-semibold capitalize transition-colors duration-150 ${
-              activeTab === tab
-                ? "border-[var(--accent)] text-[var(--discord-card-text)]"
-                : "border-transparent text-[var(--discord-card-secondary)] hover:text-[var(--discord-card-text)]"
-            }`}
-          >
-            {tab === "activity" ? "Activity status" : tab}
-          </button>
-        ))}
-      </div>
+      <div>
+      <nav className="home-tabs" aria-label="Profile sections">
+        <a href="#now-playing">Activity</a>
+        <a href="#projects">Projects</a>
+        <a href="#guestbook">Guestbook</a>
+      </nav>
 
-      {/* ── Tab Content Area ── */}
-      <div
-        className="discord-glass-panel home-panel flex min-h-[250px] flex-col justify-between border border-[var(--discord-card-border)] p-4 sm:p-6"
-      >
-        {/* Activity Tab */}
-        {activeTab === "activity" && (
-          <div id="now-playing" className="space-y-4 scroll-mt-24">
+      <div className="home-sections">
+          <section id="now-playing" className="home-section space-y-4 scroll-mt-24">
             <div className="flex items-center justify-between border-b border-[var(--discord-card-border)] pb-1">
               <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--discord-card-secondary)]">
                 <Activity className="h-3.5 w-3.5 text-[var(--discord-card-secondary)]" /> Current
@@ -1287,24 +1244,18 @@ export default function Home() {
                 }
               />
             </div>
-          </div>
-        )}
+          </section>
 
-        {/* Projects Tab */}
-        {activeTab === "projects" && (
-          <div className="space-y-4">
+          <section id="projects" className="home-section space-y-4 scroll-mt-24">
             <div className="border-b border-white/5 pb-1">
               <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-400">
                 GitHub Contributions
               </h2>
             </div>
             <Projects />
-          </div>
-        )}
+          </section>
 
-        {/* Guestbook Tab */}
-        {activeTab === "guestbook" && (
-          <div className="grid gap-6 md:grid-cols-2">
+          <section id="guestbook" className="home-section grid gap-6 scroll-mt-24 md:grid-cols-2">
             {/* Form */}
             <div className="space-y-4">
               <div className="border-b border-white/5 pb-1">
@@ -1780,10 +1731,37 @@ export default function Home() {
                 )}
               </div>
             </div>
-          </div>
-        )}
+          </section>
       </div>
-      </motion.div>
+      </div>
+
+      {photos.length > 0 && (
+        <section className="home-photo-section home-content" aria-labelledby="home-photos-heading">
+          <div className="home-photo-heading">
+            <h2 id="home-photos-heading">Photos</h2>
+            <Link href="/photos">View all photos</Link>
+          </div>
+          <div className="home-photo-strip">
+            {photos.slice(0, 5).map((photo) => (
+              <Link
+                key={photo.id}
+                href="/photos"
+                className="home-photo-card"
+                aria-label={`Browse photos, including ${photo.description || "this image"}`}
+              >
+                <img
+                  src={photo.url}
+                  alt={photo.description || "Photo from the gallery"}
+                  width={240}
+                  height={300}
+                  loading="lazy"
+                  style={{ aspectRatio: photo.aspectRatio }}
+                />
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Web Badges Zone */}
       {badges.length > 0 && (
@@ -1860,3 +1838,9 @@ export default function Home() {
     </motion.main>
   );
 }
+
+export const getServerSideProps: GetServerSideProps = async () => ({
+  props: {
+    photos: await getPhotos(),
+  },
+});
