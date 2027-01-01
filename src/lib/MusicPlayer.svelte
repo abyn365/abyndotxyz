@@ -4,6 +4,7 @@
   import { normalizeAmllLyrics } from "./ttml-lyrics";
   import type { SiteState } from "#lib/site-state";
   import { matchYouTubeMusicTrack } from "./music-matching";
+  import { getDiscordPlaybackPosition } from "./music-sync";
 
   interface Track {
     videoId: string;
@@ -60,6 +61,7 @@
   let lyricsOpen = $state(false);
   let autoPhotoMusic = $state(true);
   let playbackSource = $state<"manual" | "Discord" | "Photo">("manual");
+  let manualOverride = false;
   let autoplayBlocked = $state(false);
   let currentMs = $state(0);
   let durationMs = $state(0);
@@ -68,7 +70,7 @@
   let scrubbing = $state(false);
   let playerHost: HTMLDivElement;
   let player: InstanceType<NonNullable<Window["YT"]>["Player"]> | undefined;
-  let playerReady = false;
+  let playerReady = $state(false);
   let progressTimer = 0;
   let lyricsController: AbortController | undefined;
   let automaticSearchController: AbortController | undefined;
@@ -101,6 +103,28 @@
   });
 
   $effect(() => {
+    live.presenceUpdatedAt;
+    const spotify = live.presence?.spotify;
+    if (
+      playbackSource !== "Discord" ||
+      !playing ||
+      !playerReady ||
+      !player ||
+      !spotify?.timestamps?.start ||
+      spotify.timestamps.start > Date.now()
+    ) return;
+
+    const expected = getDiscordPlaybackPosition(
+      spotify.timestamps.start,
+      Date.now(),
+      durationMs / 1000
+    );
+    if (expected !== null && Math.abs(player.getCurrentTime() - expected) > 4) {
+      player.seekTo(expected, true);
+    }
+  });
+
+  $effect(() => {
     const spotify = live.presence?.spotify;
     const key = spotify
       ? `${spotify.trackId || ""}:${spotify.song || ""}:${spotify.artist || ""}`
@@ -116,7 +140,7 @@
       }
       return;
     }
-    if (key === lastDiscordTrackKey || playbackSource === "Photo") return;
+    if (key === lastDiscordTrackKey || playbackSource === "Photo" || manualOverride) return;
     if (!spotify) return;
     lastDiscordTrackKey = key;
     void resolveDiscordTrack(spotify, key);
@@ -139,6 +163,7 @@
       photoRestore = null;
       activePhotoId = "";
       playbackSource = "manual";
+      manualOverride = true;
       explicitlyPaused = false;
       expanded = true;
       setTrack(detail.track, true, Math.max(0, detail.startMs) / 1000);
@@ -191,6 +216,8 @@
     pendingAutoplay = autoplay;
     pendingStartSeconds = Math.max(0, startSeconds);
     currentMs = pendingStartSeconds * 1000;
+    durationMs = 0;
+    timeValue = String(pendingStartSeconds);
     current = track;
     autoplayBlocked = false;
     if (playerReady && player && (activeVideoId !== track.videoId || autoplay)) {
@@ -307,7 +334,7 @@
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || `Search returned ${response.status}`);
-      if (key !== lastDiscordTrackKey || playbackSource === "Photo") return;
+      if (key !== lastDiscordTrackKey || playbackSource === "Photo" || manualOverride) return;
       const track = matchYouTubeMusicTrack(spotify.song, spotify.artist, data.tracks || []);
       if (!track) {
         if (playbackSource === "Discord") {
@@ -320,11 +347,8 @@
         return;
       }
       const startedAt = spotify.timestamps?.start;
-      const elapsed = startedAt && startedAt <= Date.now()
-        ? (Date.now() - startedAt) / 1000
-        : 0;
       const duration = secondsFromDuration(track.duration);
-      const startSeconds = duration ? Math.min(elapsed, duration - 1) : elapsed;
+      const startSeconds = getDiscordPlaybackPosition(startedAt, Date.now(), duration) ?? 0;
       playbackSource = "Discord";
       setTrack(track, !explicitlyPaused, startSeconds);
       statusMessage = explicitlyPaused
@@ -346,11 +370,13 @@
   }
 
   function choose(track: Track) {
+    automaticSearchController?.abort();
     const nextQueue = [...queue.filter((item) => item.videoId !== track.videoId), track];
     queue = nextQueue;
     photoRestore = null;
     activePhotoId = "";
     playbackSource = "manual";
+    manualOverride = true;
     explicitlyPaused = false;
     setTrack(track);
     expanded = true;
@@ -358,7 +384,7 @@
   }
 
   function togglePlayback() {
-    if (!player) return;
+    if (!playerReady || !player) return;
     if (playing) {
       explicitlyPaused = true;
       player.pauseVideo();
@@ -387,6 +413,7 @@
     const next = queue[(index + direction + queue.length) % queue.length];
     if (next) {
       playbackSource = "manual";
+      manualOverride = true;
       explicitlyPaused = false;
       setTrack(next, playing);
       statusMessage = playing ? "" : "Track ready. Press play to continue.";
@@ -428,19 +455,17 @@
           },
           onStateChange: ({ data }) => {
             playing = data === 1;
-          if (playing) {
-            audioEnabled = true;
-            explicitlyPaused = false;
-            autoplayBlocked = false;
-            sessionStorage.setItem("audio-enabled", "true");
-          }
+            syncProgressFromPlayer();
+            if (playing) {
+              audioEnabled = true;
+              explicitlyPaused = false;
+              autoplayBlocked = false;
+              sessionStorage.setItem("audio-enabled", "true");
+            }
             window.clearInterval(progressTimer);
             if (playing) {
               progressTimer = window.setInterval(() => {
-                if (!player) return;
-                currentMs = Math.max(0, player.getCurrentTime() * 1000);
-                durationMs = Math.max(0, player.getDuration() * 1000);
-                if (!scrubbing) timeValue = String(currentMs / 1000);
+                syncProgressFromPlayer();
               }, 120);
             }
           },
@@ -512,6 +537,13 @@
     }
   }
 
+  function syncProgressFromPlayer() {
+    if (!player) return;
+    currentMs = Math.max(0, player.getCurrentTime() * 1000);
+    durationMs = Math.max(0, player.getDuration() * 1000);
+    if (!scrubbing) timeValue = String(currentMs / 1000);
+  }
+
   function seek() {
     const seconds = Number(timeValue);
     if (Number.isFinite(seconds)) {
@@ -543,14 +575,19 @@
     </button>
     <div class="music-actions">
       {#if current}
-        <button aria-label={playing ? "Pause" : "Play"} onclick={togglePlayback}>{playing ? "Ⅱ" : "▶"}</button>
+        <button aria-label={playing ? "Pause" : "Play"} title={playerReady ? undefined : "The YouTube player is loading"} disabled={!playerReady} onclick={togglePlayback}>{playing ? "Ⅱ" : "▶"}</button>
       {/if}
       <PanelControls size={panelSize} onChange={setPanelSize} />
       <button aria-label={expanded ? "Collapse music player" : "Expand music player"} aria-expanded={expanded} onclick={() => { minimized = false; expanded = !expanded; }}>{expanded ? "−" : "+"}</button>
     </div>
   </div>
 
-  <div class={expanded && !minimized ? "player-host" : "player-host player-hidden"} bind:this={playerHost}></div>
+  <div
+    class={current
+      ? expanded && !minimized ? "player-host" : "player-host player-compact"
+      : "player-host player-hidden"}
+    bind:this={playerHost}
+  ></div>
 
   {#if expanded && !minimized}
     <div class="music-content">
@@ -560,7 +597,7 @@
           <div><p>{current.title}</p><p class="muted">{current.artist} · {playbackSource}</p></div>
           <div class="queue-controls">
             <button aria-label="Previous track" onclick={() => moveQueue(-1)}>‹</button>
-            <button aria-label={playing ? "Pause playback" : "Start playback"} onclick={togglePlayback}>{playing ? "Pause" : "Play"}</button>
+            <button aria-label={playing ? "Pause playback" : "Start playback"} disabled={!playerReady} onclick={togglePlayback}>{playing ? "Pause" : "Play"}</button>
             <button aria-label="Next track" onclick={() => moveQueue(1)}>›</button>
           </div>
         </div>
@@ -574,7 +611,7 @@
           <details class="queue-list">
             <summary>Queue · {queue.length}</summary>
             {#each queue as queued (queued.videoId)}
-              <button class="queue-item" aria-current={current?.videoId === queued.videoId ? "true" : undefined} onclick={() => { playbackSource = "manual"; setTrack(queued, playing); }}>
+              <button class="queue-item" aria-current={current?.videoId === queued.videoId ? "true" : undefined} onclick={() => { playbackSource = "manual"; manualOverride = true; setTrack(queued, playing); }}>
                 <span>{queued.title}</span><small>{queued.artist}</small>
               </button>
             {/each}
@@ -634,9 +671,10 @@
   .music-actions { display: flex; gap: 15px; flex: 0 0 auto; }
   .music-actions button:hover, .music-toggle:hover { color: var(--ink); }
   .music-panel.minimized { position: fixed; z-index: 70; right: 12px; bottom: 12px; width: min(360px, calc(100vw - 24px)); margin: 0; padding: 0 12px; border: 1px solid #444; background: #090909; }
-  .player-host { width: min(100%, 560px); aspect-ratio: 16 / 9; margin: 0 0 18px; background: #111; }
+  .player-host { width: min(100%, 560px); min-width: 200px; min-height: 200px; aspect-ratio: 16 / 9; margin: 0 0 18px; background: #111; }
   .player-host :global(iframe) { width: 100%; height: 100%; border: 0; }
-  .player-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
+  .player-compact { width: 200px; height: 200px; aspect-ratio: auto; margin: 0 0 12px; }
+  .player-hidden { display: none; }
   .music-content { padding: 4px 0 20px; }
   .current-track { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; }
   .current-track > img { width: 48px; height: 48px; object-fit: cover; background: #171717; }
