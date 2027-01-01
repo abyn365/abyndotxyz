@@ -46,6 +46,7 @@ import GameDetailsModal from "../components/Misc/GameDetailsModal";
 import GuildDetailsModal from "../components/Misc/GuildDetailsModal";
 import Typewriter, { RotatingTypewriter } from "../components/Typewriter";
 import { AdminBadge } from "../components/AdminBadge";
+import PanelWindowControls from "../components/PanelWindowControls";
 
 // Guestbook Message Type
 interface GuestbookMessage {
@@ -755,7 +756,7 @@ export default function Home({ photos }: { photos: Photo[] }) {
   const statusInfo = presence ? transformPresence(presence) : null;
   const currentStatus = presence?.discord_status;
   const statusColorClass =
-    (presenceState === "live" || presenceState === "polling") && currentStatus
+    presenceState === "live" && currentStatus
       ? STATUS_COLORS[currentStatus]
       : "bg-neutral-500";
   const presenceLabel =
@@ -763,13 +764,11 @@ export default function Home({ photos }: { photos: Photo[] }) {
       ? "unavailable"
       : presenceState === "stale"
         ? `stale · last known ${currentStatus ? STATUS_TEXT[currentStatus] : "status"}`
-        : presenceState === "polling"
-          ? `polling · ${currentStatus ? STATUS_TEXT[currentStatus] : "checking"}`
-          : currentStatus
-            ? STATUS_TEXT[currentStatus]
-            : "checking";
+        : currentStatus
+          ? STATUS_TEXT[currentStatus]
+          : "checking";
   const currentDiscordActivity =
-    (presenceState === "live" || presenceState === "polling") &&
+    presenceState === "live" &&
     hasActiveDiscordActivity(presence);
 
   // Custom Discord Banner Status evaluation (Type 4: Custom Status)
@@ -861,14 +860,16 @@ export default function Home({ photos }: { photos: Photo[] }) {
         className="discord-glass-panel profile-shell home-profile mb-8 flex flex-col"
       >
         <section className="home-scene-hero" aria-label="Yogyakarta live pixel scene">
-          <iframe
-            src="/tugu-yogyakarta.html"
-            title="Live pixel-art scene of Yogyakarta"
-            width="1600"
-            height="680"
-            className="home-scene-frame"
-            loading="eager"
-          />
+          <PanelWindowControls panelId="home-pixel-scene" label="Live pixel scene" className="home-scene-panel">
+            <iframe
+              src="/tugu-yogyakarta.html"
+              title="Live pixel-art scene of Yogyakarta"
+              width="1600"
+              height="680"
+              className="home-scene-frame"
+              loading="eager"
+            />
+          </PanelWindowControls>
           <div className="home-scene-title">
             <h1>
               {profileData?.user?.global_name ||

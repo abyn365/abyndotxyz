@@ -54,6 +54,14 @@ interface Photo {
   description: string;
   aspectRatio: number;
   tags?: string[];
+  album?: string;
+  music?: {
+    title: string;
+    artist: string;
+    artworkUrl?: string;
+    sourceUrl?: string;
+    startMs?: number;
+  } | null;
   createdAt: number;
   blurDataUrl?: string;
 }
@@ -168,6 +176,12 @@ export default function AdminDashboard() {
   const [photoTags, setPhotoTags] = useState("");
   const [photoAspectRatio, setPhotoAspectRatio] = useState("1.0");
   const [photoBlurDataUrl, setPhotoBlurDataUrl] = useState("");
+  const [photoAlbum, setPhotoAlbum] = useState("");
+  const [photoMusicTitle, setPhotoMusicTitle] = useState("");
+  const [photoMusicArtist, setPhotoMusicArtist] = useState("");
+  const [photoMusicArtwork, setPhotoMusicArtwork] = useState("");
+  const [photoMusicUrl, setPhotoMusicUrl] = useState("");
+  const [photoMusicStart, setPhotoMusicStart] = useState("0");
   const [photoSaving, setPhotoSaving] = useState(false);
   const [photoError, setPhotoError] = useState("");
   const [photoSuccess, setPhotoSuccess] = useState("");
@@ -747,6 +761,12 @@ export default function AdminDashboard() {
     setPhotoTags(photo.tags ? photo.tags.join(", ") : "");
     setPhotoAspectRatio(photo.aspectRatio.toString());
     setPhotoBlurDataUrl(photo.blurDataUrl || "");
+    setPhotoAlbum(photo.album || "");
+    setPhotoMusicTitle(photo.music?.title || "");
+    setPhotoMusicArtist(photo.music?.artist || "");
+    setPhotoMusicArtwork(photo.music?.artworkUrl || "");
+    setPhotoMusicUrl(photo.music?.sourceUrl || "");
+    setPhotoMusicStart(String(photo.music?.startMs || 0));
     setPhotoError("");
     setPhotoSuccess("");
   };
@@ -759,6 +779,12 @@ export default function AdminDashboard() {
     setPhotoTags("");
     setPhotoAspectRatio("1.0");
     setPhotoBlurDataUrl("");
+    setPhotoAlbum("");
+    setPhotoMusicTitle("");
+    setPhotoMusicArtist("");
+    setPhotoMusicArtwork("");
+    setPhotoMusicUrl("");
+    setPhotoMusicStart("0");
     setPhotoError("");
     setPhotoSuccess("");
   };
@@ -767,6 +793,12 @@ export default function AdminDashboard() {
     setEditingPhoto(null);
     setIsCreatingPhoto(false);
     setPhotoBlurDataUrl("");
+    setPhotoAlbum("");
+    setPhotoMusicTitle("");
+    setPhotoMusicArtist("");
+    setPhotoMusicArtwork("");
+    setPhotoMusicUrl("");
+    setPhotoMusicStart("0");
     setPhotoError("");
     setPhotoSuccess("");
   };
@@ -830,6 +862,16 @@ export default function AdminDashboard() {
       description: photoDesc.trim(),
       aspectRatio: parseFloat(photoAspectRatio) || 1.0,
       tags: photoTags.split(",").map(t => t.trim()).filter(Boolean),
+      album: photoAlbum.trim() || undefined,
+      music: photoMusicTitle.trim() && photoMusicArtist.trim()
+        ? {
+            title: photoMusicTitle.trim(),
+            artist: photoMusicArtist.trim(),
+            artworkUrl: photoMusicArtwork.trim() || undefined,
+            sourceUrl: photoMusicUrl.trim() || undefined,
+            startMs: Math.max(0, Number(photoMusicStart) || 0),
+          }
+        : null,
       createdAt: isCreatingPhoto ? Date.now() : editingPhoto?.createdAt,
       blurDataUrl: photoBlurDataUrl || editingPhoto?.blurDataUrl,
     };
@@ -2778,6 +2820,93 @@ export default function AdminDashboard() {
                         className="w-full rounded-xl border border-[var(--card-border)] bg-black/10 px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none sm:text-sm"
                         placeholder="Caption shown on hover or full screen overlay..."
                       />
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <label htmlFor="photo-album" className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                          Album
+                        </label>
+                        <input
+                          id="photo-album"
+                          type="text"
+                          value={photoAlbum}
+                          onChange={(e) => setPhotoAlbum(e.target.value)}
+                          className="w-full rounded-xl border border-[var(--card-border)] bg-black/10 px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none sm:text-sm"
+                          placeholder="Optional album name"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label htmlFor="photo-music-start" className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                          Music start (ms)
+                        </label>
+                        <input
+                          id="photo-music-start"
+                          type="number"
+                          min="0"
+                          value={photoMusicStart}
+                          onChange={(e) => setPhotoMusicStart(e.target.value)}
+                          className="w-full rounded-xl border border-[var(--card-border)] bg-black/10 px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none sm:text-sm"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <label htmlFor="photo-music-title" className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                          Music title
+                        </label>
+                        <input
+                          id="photo-music-title"
+                          type="text"
+                          value={photoMusicTitle}
+                          onChange={(e) => setPhotoMusicTitle(e.target.value)}
+                          className="w-full rounded-xl border border-[var(--card-border)] bg-black/10 px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none sm:text-sm"
+                          placeholder="Track title"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label htmlFor="photo-music-artist" className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                          Music artist
+                        </label>
+                        <input
+                          id="photo-music-artist"
+                          type="text"
+                          value={photoMusicArtist}
+                          onChange={(e) => setPhotoMusicArtist(e.target.value)}
+                          className="w-full rounded-xl border border-[var(--card-border)] bg-black/10 px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none sm:text-sm"
+                          placeholder="Artist name"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <label htmlFor="photo-music-artwork" className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                          Music artwork URL
+                        </label>
+                        <input
+                          id="photo-music-artwork"
+                          type="url"
+                          value={photoMusicArtwork}
+                          onChange={(e) => setPhotoMusicArtwork(e.target.value)}
+                          className="w-full rounded-xl border border-[var(--card-border)] bg-black/10 px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none sm:text-sm"
+                          placeholder="https://..."
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label htmlFor="photo-music-url" className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                          Music source URL
+                        </label>
+                        <input
+                          id="photo-music-url"
+                          type="url"
+                          value={photoMusicUrl}
+                          onChange={(e) => setPhotoMusicUrl(e.target.value)}
+                          className="w-full rounded-xl border border-[var(--card-border)] bg-black/10 px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none sm:text-sm"
+                          placeholder="YouTube Music or Spotify URL"
+                        />
+                      </div>
                     </div>
 
                     {photoError && (

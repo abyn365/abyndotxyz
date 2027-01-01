@@ -23,6 +23,14 @@ interface Photo {
   description: string;
   aspectRatio: number;
   tags?: string[];
+  album?: string;
+  music?: {
+    title: string;
+    artist: string;
+    artworkUrl?: string;
+    sourceUrl?: string;
+    startMs?: number;
+  } | null;
   createdAt: number;
   blurDataUrl?: string;
 }
@@ -174,6 +182,29 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
     if (selectedTag === "All") return true;
     return photo.tags?.includes(selectedTag);
   });
+
+  useEffect(() => {
+    if (!filteredPhotos.length) return;
+    const id = decodeURIComponent(window.location.hash.replace(/^#/, ""));
+    if (!id) return;
+    const index = filteredPhotos.findIndex((photo) => photo.id === id);
+    if (index >= 0) {
+      setZoomIndex(index);
+      requestAnimationFrame(() => {
+        document.getElementById(`photo-${id}`)?.scrollIntoView({
+          block: "center",
+          behavior: "smooth",
+        });
+      });
+    }
+  }, [filteredPhotos]);
+
+  useEffect(() => {
+    if (zoomIndex === null) return;
+    const photo = filteredPhotos[zoomIndex];
+    if (!photo) return;
+    window.history.replaceState(null, "", `#${encodeURIComponent(photo.id)}`);
+  }, [zoomIndex, filteredPhotos]);
 
   // Handle infinite scroll / progressive loading
   useEffect(() => {
@@ -438,6 +469,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                   <motion.button
                     type="button"
                     key={photo.id}
+                    id={`photo-${photo.id}`}
                     layout="position"
                     initial={prefersReducedMotion ? false : { opacity: 0, y: 15 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -774,6 +806,34 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                 <p className="mx-auto max-h-[16dvh] overflow-y-auto px-2 text-sm font-medium leading-relaxed sm:max-h-24">
                   {filteredPhotos[zoomIndex].description}
                 </p>
+              )}
+              {filteredPhotos[zoomIndex].music && (
+                <div className="mx-auto flex min-h-11 items-center gap-2 rounded-md border border-white/20 bg-black/30 px-3 text-left">
+                  {filteredPhotos[zoomIndex].music?.sourceUrl ? (
+                    <a
+                      href={filteredPhotos[zoomIndex].music?.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-w-0"
+                    >
+                      <span className="block truncate text-xs font-semibold text-white">
+                        {filteredPhotos[zoomIndex].music?.title}
+                      </span>
+                      <span className="block truncate text-[10px] text-white/70">
+                        {filteredPhotos[zoomIndex].music?.artist}
+                      </span>
+                    </a>
+                  ) : (
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs font-semibold text-white">
+                        {filteredPhotos[zoomIndex].music?.title}
+                      </span>
+                      <span className="block truncate text-[10px] text-white/70">
+                        {filteredPhotos[zoomIndex].music?.artist}
+                      </span>
+                    </span>
+                  )}
+                </div>
               )}
               {filteredPhotos[zoomIndex].tags && filteredPhotos[zoomIndex].tags.length > 0 && (
                 <div className="flex flex-wrap justify-center gap-1">

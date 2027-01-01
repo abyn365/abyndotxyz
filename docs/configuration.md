@@ -48,6 +48,20 @@ Skip any integration you do not use. The deployment script asks before setting e
 
 `NEXT_PUBLIC_DISCORD_ID` is an optional build-time fallback. The Worker already receives `DISCORD_ID` from `wrangler.toml`.
 
+## Music and lyrics credentials
+
+The following integrations do not require a new application credential:
+
+| Provider or feature | Credential status |
+| --- | --- |
+| AMLL TTML lyrics search and retrieval | No credential required. |
+| LRCLIB synchronized or plain lyrics | No credential required. |
+| Public YouTube or YouTube Music playback embedded with the IFrame Player API | No credential or secret key required for ordinary browser playback. |
+
+Spotify remains optional. Configure `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and `SPOTIFY_REFRESH_TOKEN` only for Spotify synchronization, now-playing data, and queue access. `SPOTIFY_SP_DC` is optional and server-only for in-house Spotify Canvas resolution. `PAXSENIX_API_KEY` is optional and server-only for Canvas/media fallback.
+
+When a music provider needs a private key, account token, or cookie, keep it in a Worker secret. Never add it to `NEXT_PUBLIC_*` variables or source files. The deployment setup only sends values with `wrangler secret put`.
+
 Visitor logs store the Cloudflare-provided IP address, the request's user-agent string (up to 512 characters), requested pathname, and available VPNAPI.io flags. Query strings are not stored. Repeated requests for the same IP and path are recorded at most once every 15 minutes, and all visitor-log writes share a conservative cap of 1,000 rows per UTC day. Rows older than 30 days are pruned when a visit is recorded or an admin explicitly prunes them; reading the logs does not delete records. The daily cap bounds retained logs to about 30,000 rows. When `VPNAPI_API_KEY` is set, lookups are limited to one per IP per UTC day and a hard cap of 800 reservations per UTC day, leaving 20% headroom under VPNAPI's published 1,000-request/day free-plan limit. Successful lookups are cached for 24 hours; failed or quota-limited results are cached for 5 minutes, and a failed lookup is not retried for that IP until the next UTC day. Quota reservations are stored in D1 and old days are pruned on the next lookup. VPN, proxy, Tor, and relay results are informational only. VPNAPI's supplied terms prohibit automated calls in mass; confirm the current terms and quota before enabling per-visitor lookups. Admins can add exact IPv4 or IPv6 addresses to a manual site-wide ban list; `/admin`, `/api/admin/*`, and `/api/auth/*` remain reachable for recovery.
 
 ## Variables not used by the app

@@ -227,11 +227,68 @@ optional_secrets=(
   JWT_SECRET
 )
 
+declare -A optional_secret_descriptions=(
+  [LASTFM_USERNAME]="Last.fm username. Enables the music dashboard."
+  [LASTFM_API_KEY]="Last.fm API key. Server-only. Enables Last.fm stats."
+  [SPOTIFY_CLIENT_ID]="Spotify app client ID. Server-only. Enables Spotify synchronization."
+  [SPOTIFY_CLIENT_SECRET]="Spotify app client secret. Server-only. Enables Spotify synchronization."
+  [SPOTIFY_REFRESH_TOKEN]="Spotify user refresh token. Server-only. Enables now-playing and queue access."
+  [SPOTIFY_SP_DC]="Spotify sp_dc cookie. Optional server-only credential for in-house Canvas resolution."
+  [PAXSENIX_API_KEY]="Paxsenix API key. Optional server-only credential for Canvas and media fallback."
+  [VPNAPI_API_KEY]="VPNAPI.io API key. Optional server-only credential for IP security lookups."
+  [GITHUB_TOKEN]="GitHub token. Optional server-only credential for higher REST API limits."
+  [DISCORD_WEBHOOK_URL]="Discord webhook URL. Optional server-only credential for notifications."
+  [DISCORD_BOT_TOKEN]="Discord bot token. Optional server-only credential for game and guild lookups."
+  [DISCORD_USER_TOKEN]="Discord user token. Optional server-only credential for richer game lookups."
+  [DISCORD_TOKEN]="Discord token fallback. Optional server-only credential for Discord integrations."
+  [TWITCH_CLIENT_ID]="Twitch app client ID. Optional server-only credential for game lookups."
+  [TWITCH_CLIENT_SECRET]="Twitch app client secret. Optional server-only credential for game lookups."
+  [LOCATION_SECRET]="Location update secret. Optional server-only credential for location updates."
+  [LOCATION_UPDATE_SECRET]="Alternate location update secret. Optional server-only credential."
+  [JWT_SECRET]="JWT signing secret. Server-only. Used for visitor and admin session tokens."
+)
+
+read_optional_value() {
+  local name="$1"
+  local value="${!name:-}"
+
+  if [[ -n "$value" ]]; then
+    printf '%s' "$value"
+    return
+  fi
+
+  for env_file in .env.local .env; do
+    if [[ -f "$env_file" ]]; then
+      value="$(
+        bun --env-file="$env_file" -e "process.stdout.write(process.env.${name} ?? '')"
+      )"
+      if [[ -n "$value" ]]; then
+        printf '%s' "$value"
+        return
+      fi
+    fi
+  done
+}
+
 for name in "${optional_secrets[@]}"; do
   if worker_has_secret "$name" && [[ "${REFRESH_OPTIONAL_SECRETS:-0}" != "1" ]]; then
     echo "Keeping existing optional Worker secret ${name}."
-  elif confirm "Set or replace optional Worker secret ${name}?"; then
-    bunx wrangler secret put "$name"
+  elif confirm "Configure optional Worker secret ${name}? ${optional_secret_descriptions[$name]}"; then
+    value="$(read_optional_value "$name")"
+    if [[ -z "$value" ]]; then
+      if [[ "$name" == "LASTFM_USERNAME" ]]; then
+        read -r -p "${optional_secret_descriptions[$name]} Value: " value
+      else
+        read -r -s -p "${optional_secret_descriptions[$name]} Value: " value
+        printf '\n'
+      fi
+    fi
+    if [[ -z "$value" ]]; then
+      echo "Skipped ${name}: no value was provided."
+    else
+      store_worker_secret "$name" "$value"
+      unset value
+    fi
   else
     echo "Skipped ${name}."
   fi

@@ -87,6 +87,34 @@ const toStatusData = (presence: LanyardPresence): StatusData => {
     null;
 
   return {
+    activities: activities
+      .filter(
+        (candidate) =>
+          candidate.type !== 4 &&
+          typeof candidate.name === "string" &&
+          candidate.name.trim().length > 0 &&
+          candidate.name !== "Spotify" &&
+          !isPreMiDText(candidate.name)
+      )
+      .map((candidate) => ({
+        name: candidate.name,
+        type: candidate.type,
+        details: sanitizeActivityText(candidate.details),
+        state: sanitizeActivityText(candidate.state),
+        image: resolveDiscordAsset(
+          candidate.application_id,
+          candidate.assets?.large_image
+        ),
+        smallImage: candidate.assets?.small_image
+          ? resolveDiscordAsset(
+              candidate.application_id,
+              candidate.assets.small_image
+            )
+          : null,
+        largeText: sanitizeActivityText(candidate.assets?.large_text),
+        smallText: sanitizeActivityText(candidate.assets?.small_text),
+        timestamps: candidate.timestamps || null,
+      })),
     activeDevice: getActiveDevice(presence),
     activity: activity
       ? {
@@ -320,7 +348,7 @@ const ActivityPanel = ({
   );
   const description = descriptionParts.length
     ? descriptionParts.join(" · ")
-    : "Not doing anything right now";
+    : "Available Discord activity";
 
   const overlayClass =
     theme === "dark"
@@ -518,7 +546,7 @@ const DiscordStatus = ({
 }: {
   status?: StatusData | null;
   discordStatus?: LanyardPresence["discord_status"];
-  presenceState?: "connecting" | "live" | "polling" | "stale" | "unavailable";
+  presenceState?: "connecting" | "live" | "stale" | "unavailable";
   presenceUpdatedAt?: number | null;
 }) => {
   const { theme } = useTheme();
@@ -623,13 +651,18 @@ const DiscordStatus = ({
 
   if (loading) return null;
 
-  const hasActivity = Boolean(status?.activity);
+  const multipleActivities =
+    status?.activities && status.activities.length > 0
+      ? status.activities
+      : status?.activity
+        ? [status.activity]
+        : [];
+  const hasActivity = multipleActivities.length > 0;
   const hasSpotify = Boolean(status?.spotify);
   const freshnessLabel = presenceState
     ? {
         connecting: "Checking Discord",
         live: "Live",
-        polling: "Polling",
         stale: "Presence stale",
         unavailable: "Presence unavailable",
       }[presenceState]
@@ -656,14 +689,15 @@ const DiscordStatus = ({
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35, ease: "easeOut" }}
       >
-        {hasActivity ? (
+        {multipleActivities.map((activity, index) => (
           <ActivityPanel
-            activity={status!.activity!}
+            key={`${activity.type ?? "activity"}:${activity.name}:${index}`}
+            activity={activity}
             activeDevice={status?.activeDevice}
             theme={theme}
             now={now}
           />
-        ) : null}
+        ))}
 
         {hasSpotify ? (
           <SpotifyPanel

@@ -33,11 +33,15 @@ yarn-error.log*
 .playwright-cli
 
 # local env files
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
 .env
+.env.*
+!.env.example
+
+# local reference material
+/phin.jp refference folder read readme/
+
+# generated TypeScript build info
+*.tsbuildinfo
 
 # vercel
 .vercel

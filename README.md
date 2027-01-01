@@ -29,6 +29,7 @@ bun run deploy:setup
 ```
 
 The command requires an interactive terminal. It checks the current worktree and Cloudflare resources before deploying. It asks for required credentials, creates the admin password hash locally, and lets you skip optional integrations.
+It also recognizes music integration values in the shell or local environment: Spotify credentials, Spotify Canvas credentials, Paxsenix, and Last.fm. AMLL TTML lyrics and LRCLIB require no credentials.
 
 ## Data migration
 

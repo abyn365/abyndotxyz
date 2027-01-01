@@ -147,9 +147,34 @@ export const describeDiscordActivity = (
 };
 
 export const transformPresence = (presence: LanyardPresence): StatusData => {
+  const activityCandidates = (presence.activities ?? []).filter(
+    (candidate) =>
+      candidate.type !== 4 &&
+      typeof candidate.name === "string" &&
+      candidate.name.trim().length > 0 &&
+      candidate.name !== "Spotify" &&
+      !isPreMiDText(candidate.name)
+  );
+  const activities = activityCandidates.map((activity) => ({
+    name: activity.name,
+    type: activity.type,
+    details: sanitizeActivityText(activity.details),
+    state: sanitizeActivityText(activity.state),
+    image: resolveDiscordAsset(
+      activity.application_id,
+      activity.assets?.large_image
+    ),
+    smallImage: activity.assets?.small_image
+      ? resolveDiscordAsset(activity.application_id, activity.assets.small_image)
+      : null,
+    largeText: sanitizeActivityText(activity.assets?.large_text),
+    smallText: sanitizeActivityText(activity.assets?.small_text),
+    timestamps: activity.timestamps || null,
+  }));
   const activity = getPrimaryActivity(presence.activities ?? []);
 
   return {
+    activities,
     activeDevice: getActiveDevice(presence),
     activity: activity
       ? {

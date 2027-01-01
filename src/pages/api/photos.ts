@@ -29,7 +29,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (method === "POST") {
-      const { id, url, description, aspectRatio, tags } = req.body;
+      const { id, url, description, aspectRatio, tags, album, music } = req.body;
 
       if (!url) {
         return res.status(400).json({ success: false, error: "Photo URL is required" });
@@ -43,6 +43,30 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           description: (description || "").trim(),
           aspectRatio: parseFloat(aspectRatio) || 1.0,
           tags: Array.isArray(tags) ? tags : [],
+          album: typeof album === "string" ? album.trim() : undefined,
+          music:
+            music &&
+            typeof music.title === "string" &&
+            typeof music.artist === "string" &&
+            music.title.trim() &&
+            music.artist.trim()
+              ? {
+                  title: music.title.trim(),
+                  artist: music.artist.trim(),
+                  artworkUrl:
+                    typeof music.artworkUrl === "string"
+                      ? music.artworkUrl.trim()
+                      : undefined,
+                  sourceUrl:
+                    typeof music.sourceUrl === "string"
+                      ? music.sourceUrl.trim()
+                      : undefined,
+                  startMs:
+                    Number.isFinite(Number(music.startMs))
+                      ? Math.max(0, Number(music.startMs))
+                      : 0,
+                }
+              : null,
           createdAt: req.body.createdAt || Date.now(),
         };
 

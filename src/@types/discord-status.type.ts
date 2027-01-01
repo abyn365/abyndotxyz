@@ -41,6 +41,20 @@ export interface LanyardPresence {
 }
 
 export interface StatusData {
+  activities?: Array<{
+    name: string;
+    type?: number;
+    details?: string;
+    state?: string;
+    image?: string | null;
+    smallImage?: string | null;
+    largeText?: string;
+    smallText?: string;
+    timestamps?: {
+      start: number;
+      end?: number;
+    } | null;
+  }> | null;
   activity?: {
     name: string;
     type?: number;

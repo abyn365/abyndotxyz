@@ -6,6 +6,14 @@ export interface Photo {
   description: string;
   aspectRatio: number;
   tags?: string[];
+  album?: string;
+  music?: {
+    title: string;
+    artist: string;
+    artworkUrl?: string;
+    sourceUrl?: string;
+    startMs?: number;
+  } | null;
   createdAt: number;
   blurDataUrl?: string;
 }

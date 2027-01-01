@@ -8,6 +8,11 @@ export interface LyricsLine {
   startMs: number;
   endMs: number;
   text: string;
+  words?: Array<{
+    startMs: number;
+    endMs: number;
+    text: string;
+  }>;
 }
 
 export interface LyricsMetadata {
@@ -55,6 +60,112 @@ interface ApiResponse {
   status?: string;
 }
 
+function parseTtmlTime(value?: string): number | null {
+  if (!value) return null;
+  const match = value.match(/^(\d+):(\d+(?:\.\d+)?)$/);
+  if (match) {
+    return (Number(match[1]) * 60 + Number(match[2])) * 1000;
+  }
+  const seconds = Number(value.replace(/s$/, ""));
+  return Number.isFinite(seconds) ? seconds * 1000 : null;
+}
+
+async function fetchAmll(
+  artist: string,
+  song: string,
+  album?: string
+): Promise<LyricsResult | null> {
+  const params = new URLSearchParams({
+    musicName: song,
+    artistName: artist,
+  });
+  if (album) params.set("albumName", album);
+
+  const searchResponse = await fetch(
+    `https://api.amll.dev/v1/lyrics/search?${params.toString()}`,
+    {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(8000),
+    }
+  );
+  if (!searchResponse.ok) return null;
+
+  const searchData = await searchResponse.json();
+  const item = searchData?.data?.items?.[0];
+  if (!item?.id) return null;
+
+  const getResponse = await fetch(
+    `https://api.amll.dev/v1/lyrics/get?id=${encodeURIComponent(item.id)}`,
+    {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(8000),
+    }
+  );
+  if (!getResponse.ok) return null;
+
+  const getData = await getResponse.json();
+  const ttml =
+    typeof getData?.data?.lyrics === "string"
+      ? getData.data.lyrics
+      : typeof getData?.data?.ttml === "string"
+        ? getData.data.ttml
+        : null;
+  if (!ttml) return null;
+
+  const lines: LyricsLine[] = [];
+  const paragraphRegex = /<p\b([^>]*)>([\s\S]*?)<\/p>/gi;
+  let paragraphMatch: RegExpExecArray | null;
+  while ((paragraphMatch = paragraphRegex.exec(ttml))) {
+    const attributes = paragraphMatch[1];
+    const begin = attributes.match(/\bbegin="([^"]+)"/i)?.[1];
+    const end = attributes.match(/\bend="([^"]+)"/i)?.[1];
+    const startMs = parseTtmlTime(begin);
+    const endMs = parseTtmlTime(end);
+    if (startMs === null) continue;
+
+    const paragraph = paragraphMatch[2];
+    const words: LyricsLine["words"] = [];
+    const spanRegex = /<span\b([^>]*)>([\s\S]*?)<\/span>/gi;
+    let spanMatch: RegExpExecArray | null;
+    while ((spanMatch = spanRegex.exec(paragraph))) {
+      const spanBegin = spanMatch[1].match(/\bbegin="([^"]+)"/i)?.[1];
+      const spanEnd = spanMatch[1].match(/\bend="([^"]+)"/i)?.[1];
+      const spanStart = parseTtmlTime(spanBegin);
+      const spanEndMs = parseTtmlTime(spanEnd);
+      const text = spanMatch[2].replace(/<[^>]+>/g, "").trim();
+      if (spanStart !== null && spanEndMs !== null && text) {
+        words.push({ startMs: spanStart, endMs: spanEndMs, text });
+      }
+    }
+
+    const text = paragraph
+      .replace(/<[^>]+>/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!text) continue;
+
+    lines.push({
+      id: `amll-${lines.length}`,
+      startMs,
+      endMs: endMs ?? startMs + 8000,
+      text,
+      words: words.length > 0 ? words : undefined,
+    });
+  }
+
+  if (!lines.length) return null;
+  return {
+    lines,
+    hasTimestamps: lines.every((line) => line.endMs > line.startMs),
+    metadata: {
+      title: item.musicNames?.[0] || song,
+      artist: item.artistNames?.[0] || artist,
+      album: item.albumNames?.[0] || album,
+      source: "amll",
+    },
+  };
+}
+
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "GET") {
     return res.status(405).json({ error: "Method not allowed" });
@@ -86,7 +197,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     let result: LyricsResult | null = null;
 
-    // 2. Fetch from wilooper-lyrica API
+    // 2. AMLL TTML provider first
+    result = await fetchAmll(
+      cleanArtist,
+      cleanSong,
+      typeof album === "string" ? album : undefined
+    );
+
+    // 3. Retain the existing timed-lyrics provider as a lower-priority fallback
+    if (!result) {
     try {
       const params = new URLSearchParams({
         artist: cleanArtist,
@@ -139,8 +258,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     } catch (err) {
       console.warn("[Lyrica primary fetch failed, falling back to LRCLIB]", err);
     }
+    }
 
-    // 3. Fallback to lrclib.net if Lyrica failed or returned empty
+    // 4. Fallback to lrclib.net if Lyrica failed or returned empty
     if (!result) {
       result = await fetchLrcLib(
         cleanArtist,

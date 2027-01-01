@@ -9,7 +9,7 @@ export function useLanyard(userId: string = DISCORD_ID) {
   const [loading, setLoading] = useState(true);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const [presenceState, setPresenceState] = useState<
-    "connecting" | "live" | "polling" | "stale" | "unavailable"
+    "connecting" | "live" | "stale" | "unavailable"
   >("connecting");
 
   useEffect(() => {
@@ -32,7 +32,7 @@ export function useLanyard(userId: string = DISCORD_ID) {
       hasSuccessfulPresence = true;
       setPresence(data);
       setLastUpdatedAt(Date.now());
-      setPresenceState(source === "socket" ? "live" : "polling");
+      setPresenceState("live");
       setLoading(false);
 
       if (source === "socket" && fallbackPoll) {
@@ -70,7 +70,7 @@ export function useLanyard(userId: string = DISCORD_ID) {
     };
 
     const startPolling = () => {
-      setPresenceState("polling");
+      setPresenceState(hasSuccessfulPresence ? "live" : "connecting");
       if (fallbackPoll) return;
 
       void fetchStatus();

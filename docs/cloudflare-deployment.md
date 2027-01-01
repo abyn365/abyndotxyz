@@ -48,6 +48,7 @@ The command:
 6. Runs lint, type-checking, tests, and the Cloudflare build.
 7. Requires applying pending remote D1 migrations before deployment. Declining cancels the deployment.
 8. Deploys, sets newly supplied required Worker secrets, then offers optional integrations that are not already configured.
+9. For each selected optional integration, reuses a matching shell or local environment value when available. Otherwise setup asks for a value, keeps it private while entering it, and stores it with Wrangler.
 
 On later updates, run `bun run deploy:setup` again. To replace the existing admin password, opt in explicitly:
 
@@ -60,6 +61,14 @@ To prompt to replace existing optional integration secrets as well:
 ```sh
 REFRESH_OPTIONAL_SECRETS=1 bun run deploy:setup
 ```
+
+Music setup requires credentials only for optional services already used by the site:
+
+- AMLL TTML and LRCLIB lyrics require no API key.
+- YouTube and YouTube Music browser playback require no API secret for ordinary embedded playback.
+- Spotify synchronization needs `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and `SPOTIFY_REFRESH_TOKEN`.
+- `SPOTIFY_SP_DC` and `PAXSENIX_API_KEY` are optional server-only credentials for Canvas or media fallback.
+- `LASTFM_USERNAME` and `LASTFM_API_KEY` enable Last.fm stats and the music dashboard.
 
 The script cannot retrieve or back up existing secret values. Keep your own secure copy of any credentials before rotating them. If `ADMIN_PASSWORD_HASH` contains a hash made with the old 600,000-iteration setting, rotate it once with `ROTATE_ADMIN_PASSWORD=1`; the current verifier accepts the 100,000-iteration format.
 

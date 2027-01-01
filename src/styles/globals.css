@@ -723,6 +723,75 @@ html.has-entered .first-load-overlay {
   border: 0;
 }
 
+.panel-window {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.panel-window--maximized {
+  position: fixed;
+  z-index: 80;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  background: var(--bg-primary);
+  padding: 3.5rem 1rem 1rem;
+}
+
+.panel-window--maximized .home-scene-frame {
+  position: relative;
+  width: 100%;
+  height: calc(100dvh - 4.5rem);
+  inset: auto;
+}
+
+.panel-window-controls {
+  position: absolute;
+  z-index: 30;
+  top: 0.75rem;
+  right: 0.75rem;
+  display: flex;
+  gap: 0.25rem;
+}
+
+.panel-window-controls button,
+.panel-window-dock {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0.5rem;
+  background: rgba(16, 16, 16, 0.82);
+  color: var(--text-primary);
+  align-items: center;
+  justify-content: center;
+}
+
+.panel-window-controls button {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+
+.panel-window-controls svg,
+.panel-window-dock svg {
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
+.panel-window-dock {
+  position: fixed;
+  z-index: 80;
+  right: 1rem;
+  bottom: 1rem;
+  display: inline-flex;
+  gap: 0.5rem;
+  width: auto;
+  padding: 0 0.75rem;
+}
+
 .home-scene-title {
   position: absolute;
   top: clamp(6rem, 12vh, 8rem);

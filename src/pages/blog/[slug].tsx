@@ -126,7 +126,14 @@ export default function BlogPostPage({
 
   useEffect(() => {
     if (typeof window !== "undefined" && window.location.hash) {
-      setActiveId(window.location.hash.substring(1));
+      const id = window.location.hash.substring(1);
+      setActiveId(id);
+      requestAnimationFrame(() => {
+        document.getElementById(id)?.scrollIntoView({
+          block: "start",
+          behavior: "smooth",
+        });
+      });
     }
   }, [post]);
 
@@ -556,6 +563,12 @@ export default function BlogPostPage({
 
       {/* Scoped style injector overrides Tailwind spec parameters cleanly */}
       <style>{`
+        .dynamic-prose-container h1,
+        .dynamic-prose-container h2,
+        .dynamic-prose-container h3,
+        .dynamic-prose-container h4 {
+          scroll-margin-top: 96px;
+        }
         .dynamic-prose-container p,
         .dynamic-prose-container li,
         .dynamic-prose-container table,
