@@ -1,16 +1,16 @@
 # Design direction
 
-Reading this as: a personal site for friends, readers, and collaborators, in a quiet, text-led editorial style informed by broad cues from the supplied Phin reference, not a reproduction, dial ENERGY 2 / RHYTHM 2 / MOTION 2.
+Reading this as: a personal homepage for friends, readers, and collaborators, in an original Yogyakarta street-journal style, dial ENERGY 3 / RHYTHM 3 / MOTION 2.
 
-- Palette: black, warm white, and accessible grey keep the site frame quiet; authored artwork and semantic activity data retain their real colors.
-- Typography: Jost stays because it is already bundled and gives the site a recognizable voice without sacrificing body readability.
-- Layout: the profile and scene share a centered frame; bio and data sections use narrow label/content rails, while photos widen again to give images room.
-- Content: existing profile data, live activity, socials, projects, photos, and guestbook remain; Discord provides data and links but no longer defines the visual system.
+- Palette: warm paper, deep botanical ink, and fired-clay red make the page feel rooted in the city without borrowing Discord's colors.
+- Typography: Sen gives the profile name a broad, friendly voice; Jost keeps dense activity and guestbook details easy to read.
+- Layout: an oversized profile lead, an opt-in pixel-scene window, paired biography and connection areas, and varied lower sections make the page feel authored rather than templated.
+- Content: live profile, Discord activity, GitHub data, photos, and guestbook entries stay real; no new stats, people, or claims are added.
+- Surfaces: paper and ink do most of the work; stronger framing is reserved for the live scene and controls that need a clear boundary.
+- Mobile: the lead, profile details, sections, and guestbook reflow in source order; tap targets stay at least 44px.
+- Motion: the live scene remains minimized until opened, and minimizing unmounts it; decorative transitions yield to reduced-motion preferences.
+- Identity: wayfinding-style labels and the user's own Yogyakarta pixel art connect the page's sections without a decorative grid or Discord styling.
 - Reading time: estimate from each post's actual Markdown content at about 200 words per minute; do not store or invent a fixed estimate.
-- Surfaces: mostly open space and fine dividers keep text primary; restrained rounding belongs to the live scene and photo thumbnails.
-- Mobile: the profile and forms stack, photos scroll within their own strip, and interactive targets remain at least 44px.
-- Motion: the live scene loads only when opened; short state transitions clarify the single expand/minimize control, and reduced-motion preferences disable decorative transitions.
-- Texture: the authored Yogyakarta pixel scene carries the site's visual identity, so no added grid, glow, or Discord nameplate decoration is needed.
 
 ## Implementation learnings
 

@@ -35,7 +35,6 @@ import { PageFooter } from "../components/PageFooter";
 import DiscordStatus from "../components/Misc/DiscordStatus.misc";
 import ActivityHistory from "../components/Misc/ActivityHistory";
 import GameDetailsModal from "../components/Misc/GameDetailsModal";
-import { RotatingTypewriter } from "../components/Typewriter";
 import { AdminBadge } from "../components/AdminBadge";
 import PanelWindowControls from "../components/PanelWindowControls";
 interface GuestbookMessage {
@@ -198,8 +197,7 @@ function parseBio(text: string) {
   });
 }
 
-// Rotating Subtitle Roles Configuration - Edit this array to customize roles
-const ROTATING_ROLES = ["Fullstack Dev", "Web & UI Designer", "Music Enthusiast"];
+const PROFILE_ROLES = ["Fullstack Dev", "Web & UI Designer", "Music Enthusiast"];
 
 // Bio Description Text Configuration - Set to empty string or null to omit
 const BIO_TEXT = "";
@@ -829,17 +827,12 @@ export default function Home({ photos }: { photos: Photo[] }) {
                 "Abyan"}
             </h1>
             <p className="home-intro-role">
-              {!profileLoading ? (
-                <RotatingTypewriter
-                  texts={ROTATING_ROLES}
-                  speed={60}
-                  eraseSpeed={45}
-                  delayBetween={2000}
-                />
-              ) : (
-                "Student developer"
-              )}
-              <span className="home-location"> · Yogyakarta, Indonesia</span>
+              <span>
+                {!profileLoading
+                  ? PROFILE_ROLES.join(" / ")
+                  : "Student developer"}
+              </span>
+              <span className="home-location">Yogyakarta, Indonesia</span>
             </p>
             {customStatus && (customStatus.state || customStatus.emoji) && (
               <p className="home-custom-status">
