@@ -48,7 +48,7 @@ The command:
 3. Checks which Worker secrets already exist. Existing required and optional secrets are kept, because Wrangler cannot read their values back.
 4. Reuses `NEXT_PUBLIC_TURNSTILE_SITE_KEY` or `TURNSTILE_SITE_KEY` from the shell, `.env.local`, or `.env`. If neither is set, setup asks for the public site key. It saves the selected value as canonical `NEXT_PUBLIC_TURNSTILE_SITE_KEY` in ignored `.env.local`, adds or updates it in `cloudflare.config.ts` (used by `cf deploy`), then checks active upstream Worker versions for the configured value.
 5. Prompts only for missing required Worker secrets. For Turnstile, it first checks the shell, `.env.local`, and `.env`, then uses a hidden prompt if no value is set. The secret is sent to the Worker but is not written to a local file. It hashes a newly entered admin password locally with the project's PBKDF2-SHA-256 format (100,000 iterations).
-6. Runs lint, type-checking, tests, and the Cloudflare build.
+6. Runs type-checking and tests in parallel, then builds the Cloudflare Worker.
 7. Requires applying pending remote D1 migrations before deployment. Declining cancels the deployment.
 8. Deploys, sets newly supplied required Worker secrets, then offers optional integrations that are not already configured.
 9. Verifies that every active Worker version has the expected Turnstile site-key variable after deployment. For each selected optional integration, setup reuses a matching shell or local environment value when available. Otherwise it asks for a value, keeps it private while entering it, and stores it with Wrangler.
@@ -61,13 +61,13 @@ On later updates, run `bun run deploy:setup:cloudflare` again. To replace the ex
 ROTATE_ADMIN_PASSWORD=1 bun run deploy:setup:cloudflare
 ```
 
-For an interactive deployment that automatically accepts the required production confirmations and skips optional integrations, run:
+To automatically accept required production confirmations and skip optional integrations, run:
 
 ```sh
 AUTO_CONFIRM_DEPLOY=1 bun run deploy
 ```
 
-This approves deploying the entire working tree and applying remote D1 migrations. Review the diff and confirm the account/resource output first. Missing required credentials still need to be provided interactively.
+This approves deploying the entire working tree and applying remote D1 migrations. Review the diff and confirm the account/resource output first. Missing required credentials are still required; an interactive run prompts for them, while a non-interactive run must provide them through the environment or local env files.
 
 To prompt to replace existing optional integration secrets as well:
 

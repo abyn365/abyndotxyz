@@ -33,6 +33,7 @@
   }
 
   @media (max-width: 620px) {
+    .scene-container.expanded::after { display: none; }
     .scene-container.expanded {
       overflow-x: auto;
       overflow-y: hidden;
@@ -187,8 +188,18 @@
   @media (max-width: 640px) {
     .hero-title {
       left: 70px;
+      right: 70px;
       top: 22px;
     }
+    .hero-title h1 {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      font-size: clamp(13px, 3.8vw, 16px);
+      line-height: 1.2;
+    }
+    .hero-title p { display: none; }
   }
 </style>
 </head>

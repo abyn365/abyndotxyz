@@ -24,10 +24,17 @@ if [[ "${AUTO_CONFIRM_DEPLOY:-0}" != "0" && "${AUTO_CONFIRM_DEPLOY:-0}" != "1" ]
   exit 2
 fi
 
-if [[ ! -t 0 ]]; then
+if [[ ! -t 0 && "${AUTO_CONFIRM_DEPLOY:-0}" != "1" ]]; then
   echo "Run this deployment setup from an interactive terminal." >&2
   exit 1
 fi
+
+require_interactive_input() {
+  if [[ ! -t 0 ]]; then
+    echo "$1 is required for a non-interactive deployment; provide it through the environment or a local env file." >&2
+    exit 1
+  fi
+}
 
 confirm() {
   local answer
@@ -193,6 +200,7 @@ if [[ -z "${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}" ]]; then
 fi
 
 if [[ -z "${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}" ]]; then
+  require_interactive_input "NEXT_PUBLIC_TURNSTILE_SITE_KEY"
   read -r -p "Turnstile public site key: " NEXT_PUBLIC_TURNSTILE_SITE_KEY
   if [[ -z "$NEXT_PUBLIC_TURNSTILE_SITE_KEY" ]]; then
     echo "The Turnstile site key is required." >&2
@@ -249,6 +257,15 @@ if worker_has_secret ADMIN_USERNAME; then
   echo "Keeping existing Worker secret ADMIN_USERNAME."
 else
   if [[ -z "${ADMIN_USERNAME:-}" ]]; then
+    for env_file in .env.local .env; do
+      if [[ -f "$env_file" ]]; then
+        ADMIN_USERNAME="$(bun --env-file="$env_file" -e 'process.stdout.write(process.env.ADMIN_USERNAME ?? "")')"
+        [[ -n "$ADMIN_USERNAME" ]] && break
+      fi
+    done
+  fi
+  if [[ -z "${ADMIN_USERNAME:-}" ]]; then
+    require_interactive_input "ADMIN_USERNAME"
     read -r -p "Admin username: " ADMIN_USERNAME
   fi
   if [[ -z "$ADMIN_USERNAME" ]]; then
@@ -273,6 +290,7 @@ else
     done
   fi
   if [[ -z "${TURNSTILE_SECRET_KEY:-}" ]]; then
+    require_interactive_input "TURNSTILE_SECRET_KEY"
     read -r -s -p "Turnstile secret key: " TURNSTILE_SECRET_KEY
     printf '\n'
   fi
@@ -289,7 +307,16 @@ else
   if [[ "${ROTATE_ADMIN_PASSWORD:-0}" == "1" ]]; then
     unset ADMIN_PASSWORD_HASH
   fi
+  if [[ "${ROTATE_ADMIN_PASSWORD:-0}" != "1" && -z "${ADMIN_PASSWORD_HASH:-}" ]]; then
+    for env_file in .env.local .env; do
+      if [[ -f "$env_file" ]]; then
+        ADMIN_PASSWORD_HASH="$(bun --env-file="$env_file" -e 'process.stdout.write(process.env.ADMIN_PASSWORD_HASH ?? "")')"
+        [[ -n "$ADMIN_PASSWORD_HASH" ]] && break
+      fi
+    done
+  fi
   if [[ -z "${ADMIN_PASSWORD_HASH:-}" ]]; then
+    require_interactive_input "ADMIN_PASSWORD_HASH or an admin password"
     read -r -s -p "Admin password: " ADMIN_PASSWORD
     printf '\n'
     read -r -s -p "Confirm admin password: " ADMIN_PASSWORD_CONFIRM
@@ -316,8 +343,18 @@ if ! worker_has_secret ADMIN_PASSWORD_HASH || [[ "${ROTATE_ADMIN_PASSWORD:-0}" =
 fi
 
 echo "Running project checks and building the Worker..."
-bun run typecheck
-bun test
+typecheck_status=0
+test_status=0
+bun run typecheck &
+typecheck_pid=$!
+bun test &
+test_pid=$!
+wait "$typecheck_pid" || typecheck_status=$?
+wait "$test_pid" || test_status=$?
+if [[ "$typecheck_status" != "0" || "$test_status" != "0" ]]; then
+  echo "Type-checking or tests failed; stopping before the Cloudflare build." >&2
+  exit 1
+fi
 bun run build:cloudflare
 
 if ! confirm_required "Continue with the Cloudflare deployment?"; then
@@ -430,6 +467,7 @@ for name in "${optional_secrets[@]}"; do
   elif confirm_optional "Configure optional Worker secret ${name}? ${optional_secret_descriptions[$name]}"; then
     value="$(read_optional_value "$name")"
     if [[ -z "$value" ]]; then
+      require_interactive_input "$name"
       read -r -s -p "${optional_secret_descriptions[$name]} Value: " value
       printf '\n'
     fi

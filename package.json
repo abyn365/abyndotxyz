@@ -49,6 +49,6 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.850.0",
-    "@smithy/fetch-http-handler": "^5.8.1"
+    "aws4fetch": "^1.0.20"
   }
 }

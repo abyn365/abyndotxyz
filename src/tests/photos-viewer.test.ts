@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { clampPhotoZoom, getPhotoSwipeDirection, MAX_PHOTO_ZOOM } from "../lib/photo-viewer";
+import { clampPhotoZoom, getPhotoPanBounds, getPhotoSwipeDirection, MAX_PHOTO_ZOOM } from "../lib/photo-viewer";
 
 describe("photo viewer zoom", () => {
   test("keeps zoom within its supported range", () => {
@@ -7,6 +7,13 @@ describe("photo viewer zoom", () => {
     expect(clampPhotoZoom(2.5)).toBe(2.5);
     expect(clampPhotoZoom(MAX_PHOTO_ZOOM + 1)).toBe(MAX_PHOTO_ZOOM);
     expect(clampPhotoZoom(Number.NaN)).toBe(1);
+  });
+});
+
+describe("photo viewer pan bounds", () => {
+  test("uses the contained image size for portrait and landscape photos", () => {
+    expect(getPhotoPanBounds(400, 800, 600, 500, 700, 600, 2)).toEqual({ x: 0, y: 200 });
+    expect(getPhotoPanBounds(1600, 900, 600, 500, 700, 600, 2)).toEqual({ x: 250, y: 37.5 });
   });
 });
 

@@ -1,7 +1,7 @@
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { FetchHttpHandler } from "@smithy/fetch-http-handler";
+import { AwsClient } from "aws4fetch";
 
 const BUCKET = "abyndotxyz";
+const ENDPOINT = "https://ybnk.s3.hf.co";
 
 export async function uploadToHuggingFace(
   key: string,
@@ -11,19 +11,22 @@ export async function uploadToHuggingFace(
   secretAccessKey: string,
   customFetch: typeof fetch = fetch,
 ): Promise<void> {
-  const client = new S3Client({
-    endpoint: "https://ybnk.s3.hf.co",
+  const client = new AwsClient({
+    accessKeyId,
+    secretAccessKey,
+    service: "s3",
     region: "us-east-1",
-    forcePathStyle: true,
-    requestChecksumCalculation: "WHEN_REQUIRED",
-    responseChecksumValidation: "WHEN_REQUIRED",
-    requestHandler: new FetchHttpHandler({ customFetch }),
-    credentials: { accessKeyId, secretAccessKey },
+    retries: 0,
   });
-  await client.send(new PutObjectCommand({
-    Bucket: BUCKET,
-    Key: key,
-    Body: body,
-    ContentType: contentType,
-  }));
+  const encodedKey = key.split("/").map(encodeURIComponent).join("/");
+  const request = await client.sign(`${ENDPOINT}/${BUCKET}/${encodedKey}`, {
+    method: "PUT",
+    headers: { "content-type": contentType },
+    body: new Uint8Array(body).buffer,
+  });
+  const response = await customFetch(request);
+  if (!response.ok) {
+    const detail = (await response.text()).replace(/[\r\n]+/g, " ").slice(0, 200);
+    throw new Error(`Hugging Face S3 returned HTTP ${response.status}${detail ? `: ${detail}` : ""}`);
+  }
 }

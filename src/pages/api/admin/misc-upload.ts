@@ -91,7 +91,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const safeMessage = errorMessage.replace(/[\r\n]+/g, " ").slice(0, 200);
       return res.status(502).json({
         success: false,
-        error: `Hugging Face S3 upload failed (${errorName}${status}): ${safeMessage}. Check the generated S3 credentials have write access to ybnk/abyndotxyz.`,
+        error: `Hugging Face S3 upload failed (${errorName}${status}): ${safeMessage}.`,
       });
     }
     return res.status(500).json({ success: false, error: "Upload failed; check the storage configuration and try again." });
