@@ -198,7 +198,11 @@
               sunset: live.weather.sunset,
               daylightDuration: live.weather.daylightDuration,
               sunshineDuration: live.weather.sunshineDuration,
-              hourly: live.weather.hourly,
+              hourly: live.weather.hourly?.map(({ hour, temperature, visibility }) => ({
+                hour,
+                temperature,
+                visibility,
+              })),
             }
           : null,
       },

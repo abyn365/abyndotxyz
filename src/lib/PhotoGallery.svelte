@@ -3,24 +3,20 @@
   import { copy, type SiteLocaleContext } from "#lib/i18n";
   import PanelControls from "./PanelControls.svelte";
   import { getPhotoSwipeDirection } from "./photo-viewer";
+  import {
+    buildPhotoGalleryItems,
+    type GalleryAlbum,
+    type GalleryPhoto,
+  } from "./photo-gallery";
 
-  interface Photo {
-    id: string;
-    url: string;
-    description: string;
-    aspectRatio: number;
-    album?: string;
-    tags?: string[];
-  }
-  interface Album { slug: string; name: string; coverPhotoId?: string }
   type PanelSize = "normal" | "minimized" | "maximized";
 
   let { albumSlug = "" }: { albumSlug?: string } = $props();
   const locale = getContext<SiteLocaleContext>("site-locale");
   let text = $derived(copy[locale.state.language]);
-  let photos = $state<Photo[]>([]);
-  let albums = $state<Album[]>([]);
-  let selected = $state<Photo | null>(null);
+  let photos = $state<GalleryPhoto[]>([]);
+  let albums = $state<GalleryAlbum[]>([]);
+  let selected = $state<GalleryPhoto | null>(null);
   let loadError = $state("");
   let loading = $state(true);
   let viewerSize = $state<PanelSize>("normal");
@@ -29,12 +25,16 @@
   let openedFromGallery = false;
   let touchStart: { x: number; y: number } | null = null;
   let album = $derived(albums.find((item) => item.slug === albumSlug));
-  let visiblePhotos = $derived(albumSlug ? photos.filter((photo) => photo.album === album?.name) : photos);
-  let uniqueAlbums = $derived(albums.filter((item) => photos.some((photo) => photo.album === item.name)));
-  let albumRows = $derived(uniqueAlbums.map((item) => ({
-    ...item,
-    cover: photos.find((photo) => photo.id === item.coverPhotoId) || photos.find((photo) => photo.album === item.name),
-  })));
+  let visiblePhotos = $derived(
+    albumSlug
+      ? photos.filter((photo) => photo.album?.trim() === album?.name)
+      : photos.filter((photo) => !photo.album?.trim())
+  );
+  let galleryItems = $derived(
+    albumSlug
+      ? visiblePhotos.map((photo) => ({ type: "photo" as const, photo }))
+      : buildPhotoGalleryItems(photos, albums)
+  );
 
   function syncHash() {
     const previous = selected;
@@ -65,7 +65,7 @@
     });
   }
 
-  function openPhoto(photo: Photo) {
+  function openPhoto(photo: GalleryPhoto) {
     lastFocusedElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     openedFromGallery = true;
     selected = photo;
@@ -161,31 +161,36 @@
 {:else if loadError}
   <p role="status" class="muted">{loadError}</p>
 {:else}
-  {#if !albumSlug && uniqueAlbums.length}
-    <section class="album-list" aria-label={text.photoAlbums}>
-      {#each albumRows as item}
-        <a class="album-row" href="/photos/{encodeURIComponent(item.slug)}">
-          {#if item.cover}<img src={item.cover.url} alt="" loading="lazy" />{/if}
-          <span>{item.name}</span>
-          <span class="muted">{photos.filter((photo) => photo.album === item.name).length} {text.photographs}</span>
-          <b>↗</b>
-        </a>
-      {/each}
-    </section>
-  {/if}
-
-  {#if visiblePhotos.length}
+  {#if galleryItems.length}
     <div class="photo-grid">
-      {#each visiblePhotos as photo (photo.id)}
-        <a
-          id={photo.id}
-          class="photo-tile"
-          href="#{encodeURIComponent(photo.id)}"
-          onclick={(event) => { event.preventDefault(); openPhoto(photo); }}
-          aria-label={`${text.viewPhoto}: ${photo.description || text.photosTitle}`}
-        >
-          <img src={photo.url} alt={photo.description || text.photosTitle} loading="lazy" style={`aspect-ratio:${Math.max(0.5, Math.min(2.5, photo.aspectRatio || 1))}`} />
-        </a>
+      {#each galleryItems as item (item.type === "album" ? `album:${item.album.slug}` : `photo:${item.photo.id}`)}
+        {#if item.type === "album"}
+          <a
+            class="album-tile"
+            href={`/photos/${encodeURIComponent(item.album.slug)}`}
+            aria-label={`${item.album.name}, ${item.photoCount} ${text.photographs}`}
+          >
+            <span class={`album-preview album-preview--${item.previewPhotos.length}`} aria-hidden="true">
+              {#each item.previewPhotos as photo (photo.id)}
+                <img src={photo.url} alt="" loading="lazy" />
+              {/each}
+            </span>
+            <span class="album-caption">
+              <span><strong>{item.album.name}</strong><small>{item.photoCount} {text.photographs}</small></span>
+              <span aria-hidden="true">↗</span>
+            </span>
+          </a>
+        {:else}
+          <a
+            id={item.photo.id}
+            class="photo-tile"
+            href="#{encodeURIComponent(item.photo.id)}"
+            onclick={(event) => { event.preventDefault(); openPhoto(item.photo); }}
+            aria-label={`${text.viewPhoto}: ${item.photo.description || text.photosTitle}`}
+          >
+            <img src={item.photo.url} alt={item.photo.description || text.photosTitle} loading="lazy" style={`aspect-ratio:${Math.max(0.5, Math.min(2.5, item.photo.aspectRatio || 1))}`} />
+          </a>
+        {/if}
       {/each}
     </div>
   {:else}
@@ -229,16 +234,22 @@
 <style>
   .page-intro { padding-bottom: 25px; }
   .back-link { display: inline-block; margin-bottom: 22px; color: var(--muted); font-size: 12px; }
-  .album-list { margin-bottom: 32px; }
-  .album-row { display: grid; grid-template-columns: 72px 1fr 1fr 18px; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
-  .album-row img { width: 72px; height: 54px; object-fit: cover; background: #171717; }
-  .album-row > span:nth-child(2) { font-size: 14px; }
-  .album-row .muted { font-size: 11px; }
-  .album-row b { color: var(--muted); font-weight: 400; }
   .photo-grid { columns: 3 220px; column-gap: 12px; }
   .photo-tile { position: relative; display: block; break-inside: avoid; margin: 0 0 12px; overflow: hidden; background: #171717; }
   .photo-tile img { display: block; width: 100%; height: auto; object-fit: cover; transition: opacity .2s ease; }
   .photo-tile:hover img { opacity: .8; }
+  .album-tile { position: relative; display: block; break-inside: avoid; margin: 0 0 12px; overflow: hidden; color: inherit; background: #171717; text-decoration: none; }
+  .album-preview { display: grid; aspect-ratio: 4 / 3; grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); gap: 2px; }
+  .album-preview img { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: cover; transition: opacity .2s ease; }
+  .album-preview--1 img:first-child { grid-area: 1 / 1 / -1 / -1; }
+  .album-preview--2 { aspect-ratio: 3 / 2; grid-template-rows: 1fr; }
+  .album-preview--3 img:first-child { grid-row: 1 / span 2; }
+  .album-tile:hover .album-preview img { opacity: .82; }
+  .album-caption { position: absolute; inset: auto 0 0; display: flex; align-items: end; justify-content: space-between; gap: 12px; padding: 28px 12px 10px; color: #fff; background: linear-gradient(transparent, #000c); }
+  .album-caption > span:first-child { display: grid; gap: 3px; min-width: 0; }
+  .album-caption strong { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .album-caption small { color: #e3e3e3; font-size: 11px; }
+  .album-caption > span:last-child { flex: 0 0 auto; color: #e3e3e3; }
   .photo-viewer { position: fixed; z-index: 60; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 14px; padding: max(14px, env(safe-area-inset-top)) 18px max(14px, env(safe-area-inset-bottom)); background: #080808f5; }
   .viewer-expanded { padding: 22px clamp(22px, 8vw, 120px); }
   .viewer-minimized { inset: auto 12px 12px auto; display: block; width: min(420px, calc(100vw - 24px)); padding: 0 12px; border: 1px solid var(--line); background: #090909; }
@@ -247,10 +258,4 @@
   .viewer-toolbar p { margin: 0; font-size: 13px; }
   .viewer-toolbar > div { display: flex; gap: 8px; }
   .viewer-image { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
-  @media (max-width: 560px) {
-    .album-row { grid-template-columns: 58px 1fr 18px; gap: 10px; }
-    .album-row img { width: 58px; height: 48px; }
-    .album-row .muted { grid-column: 2; grid-row: 2; }
-    .album-row b { grid-column: 3; grid-row: 1 / span 2; }
-  }
 </style>

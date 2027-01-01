@@ -6,7 +6,7 @@ export default {
     workersDev: false,
     domains: ["diri.pp.ua"],
     env: {
-      NEXT_PUBLIC_TURNSTILE_SITE_KEY: { type: "text", value: "" },
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: { type: "text", value: "0x4AAAAAAGiPvBW4m4qgVudW" },
       DISCORD_ID: { type: "text", value: "877018055815868426" },
       MEDIA_PUBLIC_BASE_URL: { type: "text", value: "https://diri.pp.ua/api/media" },
       SITE_URL: { type: "text", value: "https://diri.pp.ua" },
