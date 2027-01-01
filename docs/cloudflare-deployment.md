@@ -1,11 +1,11 @@
 # Cloudflare deployment
 
-The site runs as a Cloudflare Worker built with SvelteKit's Cloudflare adapter. D1 stores application data. The private R2 bucket `mine` stores uploads and is accessed through the `MEDIA` binding. `cloudflare.config.ts` configures the Vite/Workers runtime; `wrangler.toml` configures direct Wrangler deploys.
+The site runs as a Cloudflare Worker built with SvelteKit's Cloudflare adapter. D1 stores application data. The private R2 bucket `mine` stores uploads and is accessed through the `MEDIA` binding. The Cloudflare CLI (`cf`) deploys the Cloudflare build output using `cloudflare.config.ts`. Wrangler remains used for D1 migrations, resource checks, and Worker secrets.
 
 ## What you need
 
 - Bun and Node.js 22.17 or newer (`.nvmrc` selects Node 22).
-- Wrangler authenticated to the Cloudflare account that manages `diri.pp.ua`.
+- The Cloudflare CLI (`cf`) and Wrangler, both authenticated to the account that manages `diri.pp.ua`.
 - The D1 database and R2 bucket named in `wrangler.toml`.
 - A Turnstile widget for `diri.pp.ua`, with its public site key and secret key.
 
@@ -13,10 +13,13 @@ The current Worker is created by the first deployment. The D1 database and R2 bu
 
 ## Prepare Cloudflare
 
-Install dependencies and authenticate Wrangler:
+Install dependencies and authenticate both CLIs:
 
 ```sh
 bun install --frozen-lockfile
+npm install --global cf
+cf auth login
+cf auth whoami
 bunx wrangler login
 bunx wrangler whoami
 ```
@@ -76,7 +79,7 @@ The script does not create a Turnstile widget or obtain third-party credentials.
 
 `VPNAPI_API_KEY` is optional and is offered with the other optional Worker secrets. When configured, visitor page views are looked up once per IP per UTC day. Failed results are cached for five minutes, but that IP is not looked up again until the next UTC day; VPN, proxy, Tor, and relay flags never create bans automatically. Visitor IPs and page paths older than 30 days are pruned on a new visit or through the admin prune action; opening the logs does not delete records. IP bans are manual, exact-address bans and stay in effect until removed. Admin and auth routes remain accessible so an administrator can undo a ban.
 
-Do not run `bun run deploy` as a substitute for setup on a new Worker. The setup command configures required admin and Turnstile secrets after the first deployment.
+Do not run `bun run deploy` as a substitute for setup on a new Worker. The setup command configures required admin and Turnstile secrets after the first deployment. This project deploys Cloudflare build output with `cf deploy`; do not use `wrangler deploy` for this project.
 
 ## Verify the deployment
 

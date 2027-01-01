@@ -14,6 +14,11 @@ if ! node -e 'const [major, minor] = process.versions.node.split(".").map(Number
   exit 1
 fi
 
+if ! command -v cf >/dev/null 2>&1; then
+  echo "The Cloudflare CLI is required to deploy this project. Install it with: npm install --global cf" >&2
+  exit 1
+fi
+
 if [[ ! -t 0 ]]; then
   echo "Run this deployment setup from an interactive terminal." >&2
   exit 1
@@ -54,6 +59,7 @@ if [[ -n "$(git status --porcelain)" ]]; then
 fi
 
 echo "Checking Cloudflare account and configured resources..."
+cf auth whoami
 bunx wrangler whoami
 bunx wrangler d1 list
 bunx wrangler r2 bucket list

@@ -10,7 +10,7 @@
     "dev": "bun run db:migrate:local && vite dev",
     "build": "vite build",
     "preview": "vite preview",
-    "deploy": "wrangler deploy",
+    "deploy": "cf deploy",
     "deploy:setup": "bash scripts/deploy-cloudflare.sh",
     "start": "wrangler dev",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
