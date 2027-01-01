@@ -59,6 +59,14 @@ On later updates, run `bun run deploy:setup:cloudflare` again. To replace the ex
 ROTATE_ADMIN_PASSWORD=1 bun run deploy:setup:cloudflare
 ```
 
+For an interactive deployment that automatically accepts the required production confirmations and skips optional integrations, run:
+
+```sh
+AUTO_CONFIRM_DEPLOY=1 bun run deploy
+```
+
+This approves deploying the entire working tree and applying remote D1 migrations. Review the diff and confirm the account/resource output first. Missing required credentials still need to be provided interactively.
+
 To prompt to replace existing optional integration secrets as well:
 
 ```sh

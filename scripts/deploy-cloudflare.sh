@@ -19,6 +19,11 @@ if ! command -v cf >/dev/null 2>&1; then
   exit 1
 fi
 
+if [[ "${AUTO_CONFIRM_DEPLOY:-0}" != "0" && "${AUTO_CONFIRM_DEPLOY:-0}" != "1" ]]; then
+  echo "AUTO_CONFIRM_DEPLOY must be 0 or 1." >&2
+  exit 2
+fi
+
 if [[ ! -t 0 ]]; then
   echo "Run this deployment setup from an interactive terminal." >&2
   exit 1
@@ -28,6 +33,21 @@ confirm() {
   local answer
   read -r -p "$1 [y/N] " answer
   [[ "$answer" =~ ^[Yy]$ ]]
+}
+
+confirm_required() {
+  if [[ "${AUTO_CONFIRM_DEPLOY:-0}" == "1" ]]; then
+    printf '%s [AUTO_CONFIRM_DEPLOY=1: yes]\n' "$1"
+    return 0
+  fi
+  confirm "$1"
+}
+
+confirm_optional() {
+  if [[ "${AUTO_CONFIRM_DEPLOY:-0}" == "1" ]]; then
+    return 1
+  fi
+  confirm "$1"
 }
 
 existing_secret_names=()
@@ -113,7 +133,7 @@ trap 'unset ADMIN_PASSWORD ADMIN_PASSWORD_CONFIRM ADMIN_PASSWORD_HASH TURNSTILE_
 if [[ -n "$(git status --porcelain)" ]]; then
   echo "This working tree has uncommitted changes; deployment includes all of them:"
   git status --short
-  if ! confirm "Deploy the full working tree, including every listed change?"; then
+  if ! confirm_required "Deploy the full working tree, including every listed change?"; then
     echo "Stopped before building or changing Cloudflare resources."
     exit 0
   fi
@@ -125,7 +145,7 @@ bunx wrangler whoami
 bunx wrangler d1 list
 bunx wrangler r2 bucket list
 
-if ! confirm "Are these resources in the account that owns diri.pp.ua, the configured D1 database, and bucket mine?"; then
+if ! confirm_required "Are these resources in the account that owns diri.pp.ua, the configured D1 database, and bucket mine?"; then
   echo "Stopped before building or changing Cloudflare resources."
   exit 0
 fi
@@ -300,13 +320,13 @@ bun run typecheck
 bun test
 bun run build:cloudflare
 
-if ! confirm "Continue with the Cloudflare deployment?"; then
+if ! confirm_required "Continue with the Cloudflare deployment?"; then
   unset ADMIN_PASSWORD_HASH TURNSTILE_SECRET_KEY
   echo "Build complete; deployment cancelled."
   exit 0
 fi
 
-if confirm "Apply pending D1 migrations to the remote database first?"; then
+if confirm_required "Apply pending D1 migrations to the remote database first?"; then
   bunx wrangler d1 migrations apply DB --remote
 else
   echo "Deployment cancelled because pending D1 migrations must be applied first." >&2
@@ -403,7 +423,7 @@ read_optional_value() {
 for name in "${optional_secrets[@]}"; do
   if worker_has_secret "$name" && [[ "${REFRESH_OPTIONAL_SECRETS:-0}" != "1" ]]; then
     echo "Keeping existing optional Worker secret ${name}."
-  elif confirm "Configure optional Worker secret ${name}? ${optional_secret_descriptions[$name]}"; then
+  elif confirm_optional "Configure optional Worker secret ${name}? ${optional_secret_descriptions[$name]}"; then
     value="$(read_optional_value "$name")"
     if [[ -z "$value" ]]; then
       read -r -s -p "${optional_secret_descriptions[$name]} Value: " value
