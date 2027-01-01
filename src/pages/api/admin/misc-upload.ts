@@ -1,12 +1,11 @@
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getAdminSession, verifyCsrfRequest } from "../../../lib/auth";
+import { uploadToHuggingFace } from "../../../lib/huggingface-storage";
 import { createMiscObjectKey } from "../../../lib/misc-upload";
 import { uploadFile } from "../../../lib/r2";
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const HUGGING_FACE_BUCKET = "abyndotxyz";
-const HUGGING_FACE_ENDPOINT = "https://ybnk.s3.hf.co";
 
 export const config = {
   api: {
@@ -70,20 +69,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(503).json({ success: false, error: "Hugging Face S3 credentials are not configured on this Worker." });
     }
 
-    const client = new S3Client({
-      endpoint: HUGGING_FACE_ENDPOINT,
-      region: "us-east-1",
-      forcePathStyle: true,
-      requestChecksumCalculation: "WHEN_REQUIRED",
-      responseChecksumValidation: "WHEN_REQUIRED",
-      credentials: { accessKeyId, secretAccessKey },
-    });
-    await client.send(new PutObjectCommand({
-      Bucket: HUGGING_FACE_BUCKET,
-      Key: key,
-      Body: body,
-      ContentType: contentType,
-    }));
+    await uploadToHuggingFace(key, body, contentType, accessKeyId, secretAccessKey);
     return res.status(200).json({
       success: true,
       key,
@@ -101,9 +87,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const status = typeof metadata?.httpStatusCode === "number"
         ? `, HTTP ${metadata.httpStatusCode}`
         : "";
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      const safeMessage = errorMessage.replace(/[\r\n]+/g, " ").slice(0, 200);
       return res.status(502).json({
         success: false,
-        error: `Hugging Face S3 upload failed (${errorName}${status}). Check the generated S3 credentials have write access to ybnk/abyndotxyz.`,
+        error: `Hugging Face S3 upload failed (${errorName}${status}): ${safeMessage}. Check the generated S3 credentials have write access to ybnk/abyndotxyz.`,
       });
     }
     return res.status(500).json({ success: false, error: "Upload failed; check the storage configuration and try again." });

@@ -522,7 +522,7 @@
   .viewer-actions :global(.panel-controls svg) { width: 18px; height: 18px; }
   .viewer-content { display: grid; min-height: 0; grid-template-rows: minmax(0, 1fr) auto; gap: 14px; overflow-y: auto; }
   .viewer-stage { display: grid; min-width: 0; min-height: 0; box-sizing: border-box; overflow: hidden; padding: clamp(16px, 4vw, 56px); place-items: center; touch-action: none; }
-  .viewer-image { display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: center; user-select: none; -webkit-user-drag: none; transition: transform .16s ease; }
+  .viewer-image { display: block; width: auto; height: auto; max-width: min(100%, 78vw); max-height: min(100%, 58vh); object-fit: contain; transform-origin: center; user-select: none; -webkit-user-drag: none; transition: transform .16s ease; }
   .viewer-image.zoomed { cursor: grab; }
   .viewer-image.panning { cursor: grabbing; transition: none; }
   .viewer-details { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 8px 20px; width: min(100%, 760px); margin: 0 auto; padding: 12px 0 12px; border-top: 1px solid #ffffff16; }
@@ -531,6 +531,7 @@
   .viewer-details > p { grid-column: 1 / -1; margin-top: 0; }
   .viewer-minimized .viewer-content { display: none; }
   @media (max-width: 560px) {
+    .viewer-image { max-width: min(100%, 92vw); max-height: min(100%, 62svh); }
     .viewer-details { grid-template-columns: 1fr; }
     .viewer-details > p { grid-column: auto; }
     .viewer-toolbar { gap: 8px; }

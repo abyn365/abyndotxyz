@@ -6,6 +6,7 @@
       "name": "abyndotxyz-portfolio",
       "dependencies": {
         "@aws-sdk/client-s3": "^3.850.0",
+        "@smithy/fetch-http-handler": "^5.8.1",
       },
       "devDependencies": {
         "@commitlint/cli": "^19.8.0",

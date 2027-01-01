@@ -1,5 +1,32 @@
 import { describe, expect, it } from "bun:test";
+import { uploadToHuggingFace } from "../lib/huggingface-storage";
 import { createMiscObjectKey } from "../lib/misc-upload";
+
+describe("Hugging Face bucket uploads", () => {
+  it("uses fetch and includes the bucket in the path-style S3 request", async () => {
+    let capturedRequest: Request | undefined;
+    const customFetch: typeof fetch = Object.assign(
+      async (request: RequestInfo | URL) => {
+        capturedRequest = request as Request;
+        return new Response(null, { status: 200 });
+      },
+      { preconnect: () => {} },
+    );
+
+    await uploadToHuggingFace(
+      "misc/test.txt",
+      new TextEncoder().encode("test"),
+      "text/plain",
+      "test-access-key",
+      "test-secret-key",
+      customFetch,
+    );
+
+    const requestUrl = new URL(capturedRequest?.url || "");
+    expect(requestUrl.origin + requestUrl.pathname).toBe("https://ybnk.s3.hf.co/abyndotxyz/misc/test.txt");
+    expect(capturedRequest?.method).toBe("PUT");
+  });
+});
 
 describe("miscellaneous object keys", () => {
   it("keeps uploaded names inside the misc folder and strips path segments", () => {
