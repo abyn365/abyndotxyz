@@ -2,9 +2,7 @@ import type { AppProps } from "next/app";
 import { useEffect } from "react";
 import Head from "next/head";
 import { useRouter } from "next/router";
-import { ThemeProvider } from "../components/ThemeProvider";
 import Navbar from "../components/Navbar";
-import InteractiveBackground from "../components/InteractiveBackground";
 
 import "../styles/globals.css";
 import "@fontsource/jost/400.css";
@@ -29,7 +27,7 @@ function MyApp({ Component, pageProps }: AppProps) {
   }, [router.asPath, router.isReady]);
 
   return (
-    <ThemeProvider>
+    <>
       <Head>
         <title>Abyan | diri.pp.ua</title>
         <meta
@@ -45,7 +43,7 @@ function MyApp({ Component, pageProps }: AppProps) {
         <meta property="og:image" content="https://diri.pp.ua/api/og" />
         <meta property="og:url" content="https://diri.pp.ua" />
         <meta property="og:type" content="website" />
-        <meta name="theme-color" content="#101213" />
+        <meta name="theme-color" content="#f1eee5" />
       </Head>
 
       <div
@@ -53,7 +51,6 @@ function MyApp({ Component, pageProps }: AppProps) {
           router.pathname === "/" ? "site-shell--home" : ""
         }`}
       >
-        <InteractiveBackground />
         <div className="relative z-10">
           <a className="skip-link" href="#site-content">
             Skip to main content
@@ -64,7 +61,7 @@ function MyApp({ Component, pageProps }: AppProps) {
           </div>
         </div>
       </div>
-    </ThemeProvider>
+    </>
   );
 }
 

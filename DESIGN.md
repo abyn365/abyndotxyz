@@ -1,19 +1,16 @@
-# Design direction
+# Design and service boundaries
 
-Reading this as: a personal portfolio for friends, readers, and collaborators, in a dark, text-led city journal style informed by the supplied Phin screenshots, dial ENERGY 3 / RHYTHM 3 / MOTION 2.
+The site is a personal portfolio and archive. Its visual language is warm paper, dark ink, and a restrained rust accent; the profile, writing, photography, and live scene should carry the identity rather than a third-party service's branding.
 
-- Palette: near-black and warm white follow the reference's high contrast; muted gray-blue labels support a pale-blue accent reserved for selected controls and links.
-- Typography: Jost carries the text-heavy page, while Sen gives the profile name a distinct voice.
-- Layout: a compact introduction leads into the opt-in Yogyakarta scene; narrow reading sections give way to wider artwork and photography.
-- Content: preserve real profile, Discord, GitHub, photo, and guestbook data; add no invented metrics or claims.
-- Surfaces: open space and quiet dividers keep attention on the writing; frame only interactive panels, photos, and forms.
-- Mobile: reflow the introduction and sections for narrow screens; keep controls thumb-sized and confine photo-strip scrolling to its own region.
-- Motion: transitions clarify state changes; the live scene starts minimized and honors reduced-motion preferences.
-- Identity: the site's own Yogyakarta pixel art and live profile data provide its character. Use Phin's visual cues without copying its identity, wording, or exact composition.
-- Reading time: estimate from each post's actual Markdown content at about 200 words per minute; do not store or invent a fixed estimate.
+- Use open layouts and fine dividers before adding card surfaces. Save framed panels for controls and media.
+- Keep profile activity, GitHub data, photos, albums, and guestbook content real; do not add invented metrics.
+- Keep navigation and controls usable by keyboard and touch, and respect reduced-motion preferences.
+- The live scene starts minimized; its controls remain visible and it should not dominate the portfolio.
+- Estimate article reading time from its Markdown content at about 200 words per minute.
 
-## Implementation learnings
+## Backend
 
-- Keep live GitHub projects, events, pull requests, and releases API-backed. GitHub REST requests need a descriptive `User-Agent`; bump or expire cached responses when their source or shape changes.
-- Keep server-rendered blog data access statically imported for the Cloudflare Worker. Log the server-side cause of a load failure while showing visitors a safe, useful error state.
-- Reuse configured Worker secrets during routine deployments. Prompt only for missing values and make credential rotation explicit; keep the public Turnstile site key in the ignored local environment file for builds.
+- Keep the Cloudflare Worker, D1, and R2 services in place. Existing D1 KV keys and R2 objects may contain production content; no provider swap or destructive data migration is implied by a visual redesign.
+- Keep the KV table as a compatibility store for existing services. Opportunistic expiry cleanup is bounded to 100 rows per sweep so one request cannot trigger an unbounded table delete.
+- Move data to domain-specific tables only when a service needs relational queries, and retain compatible reads/writes through a verified, non-destructive migration.
+- Keep GitHub and other integrations server-side where credentials are involved; preserve existing API contracts when changing their internals.

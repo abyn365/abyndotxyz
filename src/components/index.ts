@@ -5,7 +5,6 @@ export { default as ProjectCard } from "./ProjectCard";
 export { default as Projects } from "./Projects";
 export { default as Squares } from "./Squares";
 export { default as StatusBar } from "./StatusBar";
-export { ThemeProvider, useTheme } from "./ThemeProvider";
 export { default as TimeWeather } from "./TimeWeather";
 export { ClickSpark } from "./ClickSpark/ClickSpark";
 export { default as DiscordStatus } from "./Misc/DiscordStatus.misc";

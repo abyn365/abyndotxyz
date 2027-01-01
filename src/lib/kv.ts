@@ -7,7 +7,9 @@ async function cleanupExpiredRows(DB: Awaited<ReturnType<typeof getCloudflareBin
   if (now - lastExpiredCleanup < 60_000) return;
   lastExpiredCleanup = now;
   try {
-    await DB.prepare("DELETE FROM kv WHERE expires_at IS NOT NULL AND expires_at <= ?")
+    await DB.prepare(
+      "DELETE FROM kv WHERE key IN (SELECT key FROM kv WHERE expires_at IS NOT NULL AND expires_at <= ? LIMIT 100)"
+    )
       .bind(now)
       .run();
   } catch (error) {
@@ -41,7 +43,7 @@ export const kv = {
     }
   },
 
-  async set(key: string, value: any, options?: { ex?: number }): Promise<void> {
+  async set<T>(key: string, value: T, options?: { ex?: number }): Promise<void> {
     const { DB } = await getCloudflareBindings();
     await cleanupExpiredRows(DB);
     const serialized = JSON.stringify(value);

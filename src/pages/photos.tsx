@@ -557,8 +557,8 @@ export default function PhotosPage({
             <div
               className={
                 isMasonry
-                  ? "columns-1 gap-4 sm:columns-2 md:columns-3 lg:columns-3"
-                  : "grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-3"
+                  ? "columns-1 gap-5 sm:columns-2 md:columns-3 lg:columns-3"
+                  : "grid gap-5 grid-cols-1 sm:grid-cols-2 md:grid-cols-3"
               }
             >
               {displayedPhotos.map((photo, index) => {
@@ -585,7 +585,7 @@ export default function PhotosPage({
                       resetViewerTransform();
                       setZoomIndex(filteredIndex);
                     }}
-                    className={`group relative mb-4 inline-block cursor-zoom-in overflow-hidden rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] p-0 text-left transition-colors ${
+                    className={`group relative mb-5 inline-block cursor-zoom-in overflow-hidden border-b border-[var(--card-border)] bg-transparent p-0 text-left transition-colors ${
                       isMasonry ? "inline-block w-full break-inside-avoid" : "aspect-square"
                     }`}
                     aria-label={`View photo: ${photo.description || "Photo"}${

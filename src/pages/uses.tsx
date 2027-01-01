@@ -5,7 +5,6 @@ import { NextSeo } from "next-seo";
 import { ArrowUpRight } from "lucide-react";
 import { uses } from "../data/uses";
 import { PageFooter } from "../components/PageFooter";
-import { useTheme } from "../components/ThemeProvider";
 
 // ─── Note badge label map ────────────────────────────────────────────────────
 const NOTE_LABEL: Record<string, string> = {
@@ -16,8 +15,8 @@ const NOTE_LABEL: Record<string, string> = {
 };
 
 // ─── Simple Icons CDN helper ─────────────────────────────────────────────────
-function getIconUrl(name: string, slug?: string, isDark?: boolean): string {
-  const hex = isDark ? "ededed" : "111111";
+function getIconUrl(name: string, slug?: string): string {
+  const hex = "111111";
   const iconSlug = slug ?? name.toLowerCase().replace(/[\s.]/g, "").replace(/[^a-z0-9]/g, "");
   return `https://cdn.simpleicons.org/${iconSlug}/${hex}`;
 }
@@ -30,8 +29,6 @@ function ToolCard({
   item: (typeof uses)[0]["items"][0];
   delay: number;
 }) {
-  const { theme } = useTheme();
-  const isDark = theme === "dark";
   const [iconError, setIconError] = useState(false);
 
   const card = (
@@ -40,29 +37,25 @@ function ToolCard({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8, scale: 0.97 }}
       transition={{ duration: 0.28, delay, ease: [0.25, 0.8, 0.25, 1] }}
-      className="group relative flex flex-col gap-3 rounded-xl border p-4 transition-all duration-300"
+      className="group relative flex flex-col gap-3 border-b p-4 transition-colors"
       style={{
-        background: "var(--card-bg)",
         borderColor: "var(--card-border)",
-        boxShadow: "var(--card-shadow)",
-        transformStyle: "preserve-3d",
-        willChange: "transform",
       }}
     >
       {/* Top row: icon + note badge */}
       <div className="flex items-start justify-between">
         {/* Icon */}
         <div
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border"
+          className="flex h-10 w-10 shrink-0 items-center justify-center border"
           style={{
-            background: isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.04)",
+            background: "rgba(0,0,0,0.04)",
             borderColor: "var(--card-border)",
           }}
         >
           {!iconError ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={getIconUrl(item.name, item.slug, isDark)}
+              src={getIconUrl(item.name, item.slug)}
               alt={item.name}
               width={20}
               height={20}
@@ -82,7 +75,7 @@ function ToolCard({
         {/* Note badge */}
         {item.note && (
           <span
-            className="rounded-md border border-[var(--card-border)] bg-[var(--bg-secondary)] px-2 py-1 font-mono text-[9px] uppercase tracking-widest text-[var(--text-secondary)]"
+            className="border border-[var(--card-border)] bg-[var(--bg-secondary)] px-2 py-1 font-mono text-[9px] uppercase tracking-widest text-[var(--text-secondary)]"
           >
             {NOTE_LABEL[item.note] ?? item.note}
           </span>
@@ -227,7 +220,7 @@ export default function UsesPage() {
                 </div>
 
                 {/* Cards */}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
                   {category.items.map((item, i) => (
                     <ToolCard key={item.name} item={item} delay={i * 0.04} />
                   ))}
