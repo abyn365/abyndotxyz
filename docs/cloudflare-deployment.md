@@ -4,7 +4,7 @@ The site runs as a Cloudflare Worker built with OpenNext. D1 stores application 
 
 ## What you need
 
-- Bun and Node.js 20.9 or newer.
+- Bun and Node.js 22 (`.nvmrc` selects the version). The setup script switches to an installed Node 22 when needed; Node 24 triggers an esbuild deadlock in the OpenNext bundle step.
 - Wrangler authenticated to the Cloudflare account that manages `diri.pp.ua`.
 - The D1 database and R2 bucket named in `wrangler.toml`.
 - A Turnstile widget for `diri.pp.ua`, with its public site key and secret key.

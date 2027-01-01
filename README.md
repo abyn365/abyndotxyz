@@ -8,7 +8,7 @@ Start at the [documentation index](./docs/README.md) for setup, deployment, conf
 
 ## Local development
 
-Install Bun and Node.js 20.9 or newer. Then run:
+Install Bun and Node.js 20.9 or newer for development. Cloudflare builds use Node 22; run `nvm use` from the repository root. Then run:
 
 ```sh
 bun install
