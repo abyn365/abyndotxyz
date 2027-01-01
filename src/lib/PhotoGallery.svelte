@@ -107,8 +107,11 @@
 
   function constrainPan(x: number, y: number, scale = zoomScale) {
     if (!viewerImage || !viewerStage) return { x: 0, y: 0 };
-    const maxX = Math.max(0, (viewerImage.clientWidth * scale - viewerStage.clientWidth) / 2);
-    const maxY = Math.max(0, (viewerImage.clientHeight * scale - viewerStage.clientHeight) / 2);
+    const stageStyle = getComputedStyle(viewerStage);
+    const stageWidth = viewerStage.clientWidth - parseFloat(stageStyle.paddingLeft) - parseFloat(stageStyle.paddingRight);
+    const stageHeight = viewerStage.clientHeight - parseFloat(stageStyle.paddingTop) - parseFloat(stageStyle.paddingBottom);
+    const maxX = Math.max(0, (viewerImage.clientWidth * scale - stageWidth) / 2);
+    const maxY = Math.max(0, (viewerImage.clientHeight * scale - stageHeight) / 2);
     return {
       x: Math.max(-maxX, Math.min(maxX, x)),
       y: Math.max(-maxY, Math.min(maxY, y)),
@@ -518,7 +521,7 @@
   .viewer-actions :global(.panel-controls button:hover) { border-color: #ffffff24; background: #ffffff12; color: var(--ink); }
   .viewer-actions :global(.panel-controls svg) { width: 18px; height: 18px; }
   .viewer-content { display: grid; min-height: 0; grid-template-rows: minmax(0, 1fr) auto; gap: 14px; overflow-y: auto; }
-  .viewer-stage { display: grid; min-width: 0; min-height: 0; overflow: hidden; place-items: center; touch-action: none; }
+  .viewer-stage { display: grid; min-width: 0; min-height: 0; box-sizing: border-box; overflow: hidden; padding: clamp(16px, 4vw, 56px); place-items: center; touch-action: none; }
   .viewer-image { display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: center; user-select: none; -webkit-user-drag: none; transition: transform .16s ease; }
   .viewer-image.zoomed { cursor: grab; }
   .viewer-image.panning { cursor: grabbing; transition: none; }
