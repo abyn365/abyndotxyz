@@ -157,11 +157,15 @@ else
   exit 1
 fi
 
+if [[ -z "${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}" && -n "${TURNSTILE_SITE_KEY:-}" ]]; then
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY="$TURNSTILE_SITE_KEY"
+fi
+
 if [[ -z "${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}" ]]; then
   for env_file in .env.local .env; do
     if [[ -f "$env_file" ]]; then
       NEXT_PUBLIC_TURNSTILE_SITE_KEY="$(
-        bun --env-file="$env_file" -e 'process.stdout.write(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "")'
+        bun --env-file="$env_file" -e 'process.stdout.write(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || process.env.TURNSTILE_SITE_KEY || "")'
       )"
       [[ -n "$NEXT_PUBLIC_TURNSTILE_SITE_KEY" ]] && break
     fi
@@ -174,34 +178,10 @@ if [[ -z "${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}" ]]; then
     echo "The Turnstile site key is required." >&2
     exit 1
   fi
-  save_public_site_key
 else
-  echo "Using the existing Turnstile public site key from the environment or local env file."
+  echo "Using the existing Turnstile site key from NEXT_PUBLIC_TURNSTILE_SITE_KEY or TURNSTILE_SITE_KEY."
 fi
-
-site_key_secret_candidate="${TURNSTILE_SECRET_KEY:-}"
-if [[ -z "$site_key_secret_candidate" ]]; then
-  for env_file in .env.local .env; do
-    if [[ -f "$env_file" ]]; then
-      site_key_secret_candidate="$(
-        unset TURNSTILE_SECRET_KEY
-        bun --env-file="$env_file" -e 'process.stdout.write(process.env.TURNSTILE_SECRET_KEY ?? "")'
-      )"
-      [[ -n "$site_key_secret_candidate" ]] && break
-    fi
-  done
-fi
-if [[ -n "$site_key_secret_candidate" && "$NEXT_PUBLIC_TURNSTILE_SITE_KEY" == "$site_key_secret_candidate" ]]; then
-  echo "The configured public site key matches TURNSTILE_SECRET_KEY, so it is not safe to publish. Enter the distinct site key from the Turnstile widget."
-  read -r -p "Turnstile public site key: " NEXT_PUBLIC_TURNSTILE_SITE_KEY
-  if [[ -z "$NEXT_PUBLIC_TURNSTILE_SITE_KEY" || "$NEXT_PUBLIC_TURNSTILE_SITE_KEY" == "$site_key_secret_candidate" ]]; then
-    unset site_key_secret_candidate
-    echo "A distinct public site key is required; no deployment was started." >&2
-    exit 1
-  fi
-  save_public_site_key
-fi
-unset site_key_secret_candidate
+save_public_site_key
 
 NEXT_PUBLIC_TURNSTILE_SITE_KEY="$NEXT_PUBLIC_TURNSTILE_SITE_KEY" bun -e '
   const path = "cloudflare.config.ts";

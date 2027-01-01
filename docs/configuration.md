@@ -2,13 +2,13 @@
 
 The project reads secrets from `process.env`. Use Bun and Node.js 22.17 or newer. For local development, copy `.env.example` to `.env`. For Cloudflare Workers, use `bun run deploy:setup:cloudflare` or `wrangler secret put`; for Render, set the values in the Blueprint/dashboard. Never commit secret values.
 
-`bun run deploy:setup:cloudflare` checks the configured Worker secret names and keeps existing values. Wrangler does not reveal secret values, so the script only prompts for required secrets that are missing. For Turnstile, it checks the shell and local env files before securely prompting; the secret is not saved locally. The public site key is saved to ignored `.env.local` for the build and synchronized to `wrangler.toml` `[vars]` so the Worker can use it at runtime. Existing optional integrations are skipped unless you run with `REFRESH_OPTIONAL_SECRETS=1`.
+`bun run deploy:setup:cloudflare` checks the configured Worker secret names and keeps existing values. Wrangler does not reveal secret values, so the script only prompts for required secrets that are missing. For Turnstile, it checks `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and the `TURNSTILE_SITE_KEY` alias in the shell and local env files before prompting; the secret is not saved locally. The public site key is saved to ignored `.env.local` for the build and synchronized to `cloudflare.config.ts` for `cf deploy`. Existing optional integrations are skipped unless you run with `REFRESH_OPTIONAL_SECRETS=1`.
 
 ## Required for deployment
 
 | Name                             | Where it is used | Setup                                                                                                                                    |
 | -------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Browser build and Worker variable | Required. Public site key for the Turnstile widget. Setup reads it from the shell or local env files, or prompts, saves it to `.env.local`, and synchronizes it to `cloudflare.config.ts` for `cf deploy`. It prompts again if the value matches `TURNSTILE_SECRET_KEY`. |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Browser build and Worker variable | Required. Public site key for the Turnstile widget. Setup prefers this name, then accepts `TURNSTILE_SITE_KEY` as an alias; it saves the canonical name to `.env.local` and synchronizes it to `cloudflare.config.ts` for `cf deploy`. |
 | `TURNSTILE_SECRET_KEY`           | Worker secret    | Required. Setup uses the shell or local env file value, or securely prompts if the Worker and local environment do not already have it. |
 | `ADMIN_USERNAME`                 | Worker secret    | Required. Enter the admin username when the Worker does not already have it. |
 | `ADMIN_PASSWORD_HASH`            | Worker secret    | Required. Setup asks for a password only when this secret is missing, then hashes it locally with PBKDF2-SHA-256 (100,000 iterations). Use `ROTATE_ADMIN_PASSWORD=1 bun run deploy:setup` to replace it. |
@@ -17,7 +17,7 @@ The script cannot create a Turnstile widget or obtain its keys. Create the widge
 
 ## Worker variables
 
-These non-secret values are declared in `wrangler.toml`:
+These non-secret values are declared in `cloudflare.config.ts` for `cf deploy` and mirrored in `wrangler.toml` for Wrangler commands:
 
 | Name                    | Purpose                                                          |
 | ----------------------- | ---------------------------------------------------------------- |
@@ -25,7 +25,7 @@ These non-secret values are declared in `wrangler.toml`:
 | `SITE_URL`              | Canonical site URL used in links and notifications.              |
 | `MEDIA_PUBLIC_BASE_URL` | Same-origin route used to serve uploaded R2 media.               |
 
-The `DB` D1 binding and `MEDIA` R2 binding are also configured in `wrangler.toml`. The Cloudflare account must contain the configured database and bucket.
+The `DB` D1 binding and `MEDIA` R2 binding are declared in `cloudflare.config.ts` and mirrored in `wrangler.toml`. The Cloudflare account must contain the configured database and bucket.
 
 ## Optional integrations
 
@@ -50,6 +50,6 @@ Visitor logs store the Cloudflare-provided IP address, the request's user-agent 
 
 - `.env.example` lists local variable names without credentials.
 - `.env` is for local development and must stay untracked.
-- `wrangler.toml` holds non-secret Worker variables and Cloudflare bindings.
+- `cloudflare.config.ts` supplies Worker variables and bindings to `cf deploy`; `wrangler.toml` mirrors the non-secret settings and bindings needed by Wrangler.
 - Wrangler Worker secrets hold credentials and other sensitive values.
 - `NEXT_PUBLIC_*` values are included in browser code. Never put secrets in them.
