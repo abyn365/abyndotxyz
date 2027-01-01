@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getAdminSession, verifyCsrfRequest } from "../../lib/auth";
-import { getPhotos, savePhoto, deletePhoto, Photo } from "../../lib/photos";
+import { getPhotos, savePhoto, deletePhoto } from "../../lib/photos";
+import type { Photo } from "../../lib/photos";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const method = req.method;
@@ -51,6 +52,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             music.title.trim() &&
             music.artist.trim()
               ? {
+                  videoId:
+                    typeof music.videoId === "string" &&
+                    /^[\w-]{11}$/.test(music.videoId)
+                      ? music.videoId
+                      : undefined,
                   title: music.title.trim(),
                   artist: music.artist.trim(),
                   artworkUrl:

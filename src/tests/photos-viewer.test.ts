@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { getPhotoSwipeDirection } from "../pages/photos";
+import { getPhotoSwipeDirection } from "../lib/photo-viewer";
 
 describe("photo viewer swipe detection", () => {
   test("maps horizontal gestures to the matching direction", () => {

@@ -1,6 +1,10 @@
 # diri.pp.ua
 
-Personal portfolio built with Next.js, TypeScript, and Tailwind CSS. OpenNext builds the site for Cloudflare Workers. D1 stores application data, and the private `mine` R2 bucket stores uploaded media.
+Personal portfolio built with SvelteKit, TypeScript, and Svelte 5. The Cloudflare adapter builds the site for Workers. D1 stores application data, and the private `mine` R2 bucket stores uploaded media.
+
+## License
+
+Copyright (C) 2026 abyn365. This project is licensed under the GNU Affero General Public License, version 3 only. See [LICENSE](./LICENSE). The site footer links to the source repository and license.
 
 ## Documentation
 
@@ -8,7 +12,7 @@ Start at the [documentation index](./docs/README.md) for setup, deployment, conf
 
 ## Local development
 
-Install Bun and Node.js 20.9 or newer for development. Cloudflare builds use Node 22; run `nvm use` from the repository root. Then run:
+Install Bun and Node.js 22.17 or newer. Then run:
 
 ```sh
 bun install
@@ -16,7 +20,7 @@ cp .env.example .env
 bun run dev
 ```
 
-The development command applies migrations to Wrangler's local D1 database before starting Next.js. Add only the integration credentials you need to `.env`. Do not commit `.env`.
+The development command applies migrations to Wrangler's local D1 database before starting Vite. Add only the integration credentials you need to `.env`. Do not commit `.env`.
 
 On Windows, use the [Windows setup guide](./docs/windows_testing.md).
 

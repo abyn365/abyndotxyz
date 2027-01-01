@@ -136,7 +136,7 @@ const originalEnvironment = new Map(
 const db = new TestDatabase();
 Object.defineProperty(globalThis, contextKey, {
   configurable: true,
-  value: { env: { DB: db } },
+  value: { env: { DB: db, MEDIA: { put: async () => {}, get: async () => null, delete: async () => {} } } },
 });
 
 process.env.ADMIN_USERNAME = "test-admin";
@@ -207,7 +207,7 @@ beforeEach(() => {
   db.rows.clear();
   verificationCalls = 0;
   turnstileSuccess = true;
-  globalThis.fetch = (async (input) => {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
     if (!String(input).includes("/turnstile/v0/siteverify")) {
       throw new Error("Unexpected external request in login test");
     }

@@ -1,6 +1,6 @@
 # How this site works
 
-I built this portfolio with Next.js, TypeScript, and Tailwind CSS. OpenNext packages it as a Cloudflare Worker.
+I built this portfolio with SvelteKit, TypeScript, and Svelte 5. The Cloudflare adapter packages it as a Worker.
 
 ## Profile and activity
 

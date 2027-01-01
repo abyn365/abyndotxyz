@@ -1,7 +1,5 @@
-import { NextApiRequest, NextApiResponse } from "next";
+import type { NextApiRequest, NextApiResponse } from "next";
 import { kv } from "../../lib/kv";
-
-const LYRICS_API_BASE = "https://wilooper-lyrica.hf.space";
 
 export interface LyricsLine {
   id: string;
@@ -13,6 +11,9 @@ export interface LyricsLine {
     endMs: number;
     text: string;
   }>;
+  translation?: string;
+  romanization?: string;
+  isBackground?: boolean;
 }
 
 export interface LyricsMetadata {
@@ -27,44 +28,22 @@ export interface LyricsMetadata {
 export interface LyricsResult {
   lines: LyricsLine[];
   hasTimestamps: boolean;
+  hasWordTiming?: boolean;
+  ttml?: string;
   plainLyrics?: string;
   metadata: LyricsMetadata;
   error?: string;
 }
 
-interface ApiTimedLyric {
-  id: string;
-  start_time: number;
-  end_time: number;
-  text: string;
-}
-
-interface ApiResponse {
-  data?: {
-    lyrics?: string;
-    timed_lyrics?: ApiTimedLyric[];
-    hasTimestamps?: boolean;
-    title?: string;
-    artist?: string;
-    album?: string;
-  };
-  metadata?: {
-    album_art?: string;
-    duration?: {
-      ms?: number;
-    };
-    title?: string;
-    artist?: string;
-    album?: string;
-  };
-  status?: string;
-}
-
 function parseTtmlTime(value?: string): number | null {
   if (!value) return null;
-  const match = value.match(/^(\d+):(\d+(?:\.\d+)?)$/);
-  if (match) {
-    return (Number(match[1]) * 60 + Number(match[2])) * 1000;
+  const clock = value.match(/^(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)$/);
+  if (clock) {
+    return (
+      Number(clock[1] || 0) * 3_600_000 +
+      Number(clock[2]) * 60_000 +
+      Number(clock[3]) * 1000
+    );
   }
   const seconds = Number(value.replace(/s$/, ""));
   return Number.isFinite(seconds) ? seconds * 1000 : null;
@@ -111,7 +90,6 @@ async function fetchAmll(
         ? getData.data.ttml
         : null;
   if (!ttml) return null;
-
   const lines: LyricsLine[] = [];
   const paragraphRegex = /<p\b([^>]*)>([\s\S]*?)<\/p>/gi;
   let paragraphMatch: RegExpExecArray | null;
@@ -154,9 +132,12 @@ async function fetchAmll(
   }
 
   if (!lines.length) return null;
+  const hasWordTiming = lines.some((line) => (line.words?.length || 0) > 0);
   return {
     lines,
     hasTimestamps: lines.every((line) => line.endMs > line.startMs),
+    hasWordTiming,
+    ttml,
     metadata: {
       title: item.musicNames?.[0] || song,
       artist: item.artistNames?.[0] || artist,
@@ -179,7 +160,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const cleanArtist = artist.trim();
   const cleanSong = song.trim();
-  const cacheKey = `lyrics:${cleanArtist.toLowerCase()}:${cleanSong.toLowerCase()}`;
+  const cleanAlbum = typeof album === "string" ? album.trim() : "";
+  const cleanDuration = typeof duration === "string" ? duration.trim() : "";
+  const cacheKey = `lyrics:${cleanArtist.toLowerCase()}:${cleanSong.toLowerCase()}:${cleanAlbum.toLowerCase()}:${cleanDuration}`;
 
   const emptyResult: LyricsResult = {
     lines: [],
@@ -196,87 +179,36 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     let result: LyricsResult | null = null;
+    let lineFallback: LyricsResult | null = null;
 
-    // 2. AMLL TTML provider first
-    result = await fetchAmll(
-      cleanArtist,
-      cleanSong,
-      typeof album === "string" ? album : undefined
-    );
-
-    // 3. Retain the existing timed-lyrics provider as a lower-priority fallback
-    if (!result) {
     try {
-      const params = new URLSearchParams({
-        artist: cleanArtist,
-        song: cleanSong,
-        timestamps: "true",
-        fast: "true",
-        metadata: "true",
-      });
-
-      const response = await fetch(`${LYRICS_API_BASE}/lyrics/?${params}`, {
-        headers: { Accept: "application/json" },
-        cache: "no-store",
-      });
-
-      if (response.ok) {
-        const json: ApiResponse = await response.json();
-        if (json.status === "success" && json.data) {
-          const { data, metadata } = json;
-          const hasTimed = data.hasTimestamps && Array.isArray(data.timed_lyrics) && data.timed_lyrics.length > 0;
-
-          let lines: LyricsLine[] = [];
-          if (hasTimed && data.timed_lyrics) {
-            lines = data.timed_lyrics
-              .filter((l) => l.text.trim() !== "")
-              .map((l) => ({
-                id: l.id,
-                startMs: l.start_time,
-                endMs: l.end_time,
-                text: l.text,
-              }));
-          }
-
-          if (lines.length > 0 || (data.lyrics && data.lyrics.trim() !== "")) {
-            result = {
-              lines,
-              hasTimestamps: hasTimed,
-              plainLyrics: data.lyrics,
-              metadata: {
-                title: metadata?.title ?? data.title,
-                artist: metadata?.artist ?? data.artist,
-                album: metadata?.album ?? data.album,
-                albumArt: metadata?.album_art,
-                durationMs: metadata?.duration?.ms,
-                source: "lyrica"
-              },
-            };
-          }
-        }
-      }
-    } catch (err) {
-      console.warn("[Lyrica primary fetch failed, falling back to LRCLIB]", err);
-    }
-    }
-
-    // 4. Fallback to lrclib.net if Lyrica failed or returned empty
-    if (!result) {
-      result = await fetchLrcLib(
+      const amll = await fetchAmll(
         cleanArtist,
         cleanSong,
-        typeof album === "string" ? album : undefined,
-        duration ? Number(duration) : undefined
+        cleanAlbum || undefined
       );
+      if (amll?.hasWordTiming) result = amll;
+      else lineFallback = amll;
+    } catch (error) {
+      console.warn("[AMLL lyrics lookup failed]", error);
     }
 
-    // 4. If still no lyrics, use emptyResult
     if (!result) {
-      result = emptyResult;
+      // shortcut: AMLL and LRCLIB only, add providers once their APIs are approved and available.
+      const lrclib = await fetchLrcLib(
+        cleanArtist,
+        cleanSong,
+        cleanAlbum || undefined,
+        cleanDuration ? Number(cleanDuration) : undefined
+      );
+      if (lrclib?.hasWordTiming) result = lrclib;
+      else lineFallback ??= lrclib;
     }
+
+    result ??= lineFallback ?? emptyResult;
 
     // Cache successful/failed results: 7 days for success, 6 hours for failure
-    const isSuccess = result.lines.length > 0 || !!result.plainLyrics;
+    const isSuccess = result.lines.length > 0 || !!result.plainLyrics || !!result.ttml;
     const ttl = isSuccess ? 7 * 24 * 60 * 60 : 6 * 60 * 60;
     await kv.set(cacheKey, result, { ex: ttl });
 
@@ -318,7 +250,11 @@ async function fetchLrcLib(
       url = `https://lrclib.net/api/search?${params.toString()}`;
     }
 
-    let response = await fetch(url, { headers, cache: "no-store" });
+    let response = await fetch(url, {
+      headers,
+      cache: "no-store",
+      signal: AbortSignal.timeout(6000),
+    });
     
     // If exact signature fetch with duration failed with 404, try searching as fallback
     if (!response.ok && duration && duration > 0 && response.status === 404) {
@@ -326,7 +262,11 @@ async function fetchLrcLib(
         artist_name: artist,
         track_name: title,
       });
-      response = await fetch(`https://lrclib.net/api/search?${searchParams.toString()}`, { headers, cache: "no-store" });
+      response = await fetch(`https://lrclib.net/api/search?${searchParams.toString()}`, {
+        headers,
+        cache: "no-store",
+        signal: AbortSignal.timeout(6000),
+      });
     }
 
     if (!response.ok) return null;
@@ -362,6 +302,7 @@ function processLrcLibItem(item: any): LyricsResult {
   return {
     lines,
     hasTimestamps,
+    hasWordTiming: false,
     plainLyrics: item.plainLyrics || undefined,
     metadata: {
       title: item.trackName,

@@ -1,4 +1,8 @@
-import { LanyardActivity, LanyardPresence, StatusData } from "../@types/discord-status.type";
+import type {
+  LanyardActivity,
+  LanyardPresence,
+  StatusData,
+} from "../@types/discord-status.type";
 
 export const DISCORD_ID = "877018055815868426";
 
@@ -14,10 +18,10 @@ export const getStatusImage = (status: string, isActive: boolean) => {
   return statusImages[status as keyof typeof statusImages] || statusImages.offline;
 };
 
-export const isPreMiDText = (text?: string) =>
+export const isPreMiDText = (text?: string | null) =>
   typeof text === "string" && /pre.?mid/i.test(text);
 
-export const sanitizeActivityText = (text?: string) => {
+export const sanitizeActivityText = (text?: string | null) => {
   if (!text) return null;
   return isPreMiDText(text) ? null : text;
 };

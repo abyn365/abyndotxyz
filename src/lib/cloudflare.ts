@@ -1,5 +1,3 @@
-import { getCloudflareContext } from "@opennextjs/cloudflare";
-
 export interface D1Result<Row> {
   results?: Row[];
   success: boolean;
@@ -41,6 +39,15 @@ export interface CloudflareBindings {
 }
 
 export async function getCloudflareBindings(): Promise<CloudflareBindings> {
-  const { env } = await getCloudflareContext({ async: true });
-  return env as unknown as CloudflareBindings;
+  const testContext = (
+    globalThis as typeof globalThis & {
+      [key: symbol]: { env?: CloudflareBindings } | undefined;
+    }
+  )[Symbol.for("__cloudflare-context__")];
+  const env = testContext?.env ?? (await import("cloudflare:workers")).env;
+
+  if (!env?.DB || !env.MEDIA) {
+    throw new Error("Cloudflare D1 and R2 bindings are unavailable for this request.");
+  }
+  return env;
 }

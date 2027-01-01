@@ -4,10 +4,10 @@ import {
   deletePhotoAlbum,
   getPhotoAlbums,
   getPhotos,
-  PhotoAlbum,
   savePhotoAlbum,
   slugifyAlbum,
 } from "../../lib/photos";
+import type { PhotoAlbum } from "../../lib/photos";
 
 export default async function handler(
   req: NextApiRequest,

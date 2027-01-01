@@ -1,5 +1,5 @@
 name = "abyndotxyz"
-main = ".open-next/worker.js"
+main = ".cloudflare/output/v1/workers/default/bundle/index.js"
 compatibility_date = "2025-09-01"
 compatibility_flags = ["nodejs_compat", "nodejs_compat_populate_process_env"]
 workers_dev = false
@@ -9,7 +9,7 @@ pattern = "diri.pp.ua"
 custom_domain = true
 
 [assets]
-directory = ".open-next/assets"
+directory = ".cloudflare/output/v1/workers/default/assets"
 binding = "ASSETS"
 
 [vars]

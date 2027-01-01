@@ -112,7 +112,7 @@ describe("atomic KV updates", () => {
     const DB = new MemoryDatabase();
     Object.defineProperty(globalThis, key, {
       configurable: true,
-      value: { env: { DB } },
+      value: { env: { DB, MEDIA: { put: async () => {}, get: async () => null, delete: async () => {} } } },
     });
 
     try {
@@ -137,7 +137,7 @@ describe("atomic KV updates", () => {
     const DB = new MemoryDatabase();
     Object.defineProperty(globalThis, key, {
       configurable: true,
-      value: { env: { DB } },
+      value: { env: { DB, MEDIA: { put: async () => {}, get: async () => null, delete: async () => {} } } },
     });
 
     try {
@@ -164,7 +164,7 @@ describe("atomic KV updates", () => {
     const DB = new MemoryDatabase();
     Object.defineProperty(globalThis, key, {
       configurable: true,
-      value: { env: { DB } },
+      value: { env: { DB, MEDIA: { put: async () => {}, get: async () => null, delete: async () => {} } } },
     });
 
     try {

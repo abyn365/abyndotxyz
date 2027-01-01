@@ -1,4 +1,4 @@
-import { NextApiRequest, NextApiResponse } from "next";
+import type { NextApiRequest, NextApiResponse } from "next";
 import { kv } from "../../lib/kv";
 
 const BOT_TOKEN = process.env.DISCORD_BOT_TOKEN;

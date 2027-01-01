@@ -18,10 +18,9 @@ export const uses: UsesCategory[] = [
     name: "Stack",
     items: [
       {
-        name: "Next.js",
-        description: "Full-stack React framework. Pages router with API routes.",
-        url: "https://nextjs.org",
-        slug: "nextdotjs",
+        name: "SvelteKit",
+        description: "Svelte framework for the site and same-origin server routes.",
+        url: "https://svelte.dev/docs/kit",
       },
       {
         name: "TypeScript",
@@ -35,21 +34,8 @@ export const uses: UsesCategory[] = [
         note: "primary",
       },
       {
-        name: "Tailwind CSS",
-        description: "Utility-first CSS. Design directly in markup.",
-        url: "https://tailwindcss.com",
-        slug: "tailwindcss",
-      },
-      {
-        name: "Framer Motion",
-        description: "Animation library for React. Used for all transitions on this site.",
-        url: "https://framer.com/motion",
-        slug: "framer",
-      },
-      {
-        name: "SWR",
-        description: "React hooks for remote data fetching with caching.",
-        url: "https://swr.vercel.app",
+        name: "CSS",
+        description: "Small, hand-written styles with no utility or animation framework.",
       },
     ],
   },
@@ -124,9 +110,8 @@ export const uses: UsesCategory[] = [
         slug: "googlefonts",
       },
       {
-        name: "Lucide",
-        description: "Open-source icon library. Used throughout the site.",
-        url: "https://lucide.dev",
+        name: "System fonts",
+        description: "Native system typography keeps the page quick and readable.",
       },
     ],
   },

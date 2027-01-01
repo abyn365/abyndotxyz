@@ -1,6 +1,6 @@
-import { NextApiRequest, NextApiResponse } from "next";
+import type { NextApiRequest, NextApiResponse } from "next";
 import { kv } from "../../lib/kv";
-import { GitHubEvent } from "../../@types/github.type";
+import type { GitHubEvent } from "../../@types/github.type";
 
 export default async function handler(
   req: NextApiRequest,

@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getAdminSession, verifyCsrfRequest } from "../../../lib/auth";
-import { getPosts, savePost, BlogPost } from "../../../lib/blog";
+import { getPosts, savePost } from "../../../lib/blog";
+import type { BlogPost } from "../../../lib/blog";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const method = req.method;

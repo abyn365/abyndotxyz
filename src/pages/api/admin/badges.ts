@@ -1,7 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getAdminSession, verifyCsrfRequest } from "../../../lib/auth";
 import { kv } from "../../../lib/kv";
-import { Badge } from "../badges";
+import type { Badge } from "../badges";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   // 1. Verify Admin Session

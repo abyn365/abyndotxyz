@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { D1Database, D1PreparedStatement, D1Result } from "../lib/cloudflare";
-import { NextRequest } from "next/server";
 
 interface VisitRow {
   id: number;
@@ -212,7 +211,20 @@ const contextKey = Symbol.for("__cloudflare-context__");
 let previousContext: PropertyDescriptor | undefined;
 
 const ipSecurity = await import("../lib/ip-security");
-const { proxy } = await import("../proxy");
+const { handle } = await import("../hooks.server");
+
+function runSiteHandle(path: string, ip: string) {
+  const event = {
+    url: new URL(path, "https://diri.pp.ua"),
+    request: new Request(`https://diri.pp.ua${path}`, {
+      headers: { "cf-connecting-ip": ip },
+    }),
+  } as Parameters<typeof handle>[0]["event"];
+  return handle({
+    event,
+    resolve: async () => new Response(null, { status: 200 }),
+  });
+}
 
 beforeEach(() => {
   database = new MemoryDatabase();
@@ -222,6 +234,7 @@ beforeEach(() => {
   const env = {};
   Object.defineProperties(env, {
     DB: { get: () => database },
+    MEDIA: { value: { put: async () => {}, get: async () => null, delete: async () => {} } },
     VPNAPI_API_KEY: { get: () => vpnApiKey },
   });
   Object.defineProperty(globalThis, contextKey, {
@@ -467,7 +480,7 @@ describe("IP security storage and lookups", () => {
   });
 });
 
-describe("site-wide IP ban proxy", () => {
+describe("site-wide IP ban hook", () => {
   test("blocks banned visitors and allows unbanned visitors", async () => {
     database.bans.set("198.51.100.10", {
       ip: "198.51.100.10",
@@ -476,27 +489,15 @@ describe("site-wide IP ban proxy", () => {
       created_by: "admin",
     });
 
-    const blocked = await proxy(
-      new NextRequest("https://diri.pp.ua/", {
-        headers: { "cf-connecting-ip": "198.51.100.10" },
-      })
-    );
-    const allowed = await proxy(
-      new NextRequest("https://diri.pp.ua/", {
-        headers: { "cf-connecting-ip": "198.51.100.11" },
-      })
-    );
+    const blocked = await runSiteHandle("/", "198.51.100.10");
+    const allowed = await runSiteHandle("/", "198.51.100.11");
     expect(blocked.status).toBe(403);
     expect(allowed.status).toBe(200);
   });
 
   test("returns a safe 503 when D1 ban lookup fails", async () => {
     database.failBanLookup = true;
-    const response = await proxy(
-      new NextRequest("https://diri.pp.ua/", {
-        headers: { "cf-connecting-ip": "198.51.100.12" },
-      })
-    );
+    const response = await runSiteHandle("/", "198.51.100.12");
 
     expect(response.status).toBe(503);
     expect(response.headers.get("cache-control")).toBe("no-store");
@@ -506,7 +507,7 @@ describe("site-wide IP ban proxy", () => {
   test("keeps static assets and admin recovery routes reachable", async () => {
     database.failBanLookup = true;
     const paths = [
-      "/_next/static/app.js",
+      "/_app/immutable/app.js",
       "/favicon.ico",
       "/manifest.json",
       "/admin",
@@ -514,11 +515,7 @@ describe("site-wide IP ban proxy", () => {
     ];
 
     for (const path of paths) {
-      const response = await proxy(
-        new NextRequest(`https://diri.pp.ua${path}`, {
-          headers: { "cf-connecting-ip": "198.51.100.13" },
-        })
-      );
+      const response = await runSiteHandle(path, "198.51.100.13");
       expect(response.status).toBe(200);
     }
   });

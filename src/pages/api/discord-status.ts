@@ -1,7 +1,9 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import {
   DISCORD_ID,
+  describeDiscordActivity,
   getActiveDevice,
+  hasActiveDiscordActivity,
   transformPresence,
 } from "../../lib/discord";
 
@@ -15,7 +17,8 @@ export default async function handler(
 
   try {
     const response = await fetch(
-      `https://api.lanyard.rest/v1/users/${DISCORD_ID}`
+      `https://api.lanyard.rest/v1/users/${DISCORD_ID}`,
+      { signal: AbortSignal.timeout(3500) }
     );
 
     if (!response.ok) {
@@ -36,8 +39,10 @@ export default async function handler(
       status: presence.discord_status,
       activeDevice,
       isOnline: Boolean(activeDevice),
-      isActive: Boolean(transformed.activity),
+      isActive: hasActiveDiscordActivity(presence),
       activity: transformed.activity,
+      activities: transformed.activities,
+      activityDescription: describeDiscordActivity(presence),
       spotify: transformed.spotify,
     });
   } catch (error) {

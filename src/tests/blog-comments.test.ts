@@ -72,7 +72,7 @@ const previousContext = Object.getOwnPropertyDescriptor(globalThis, contextKey);
 const database = new MemoryDatabase();
 Object.defineProperty(globalThis, contextKey, {
   configurable: true,
-  value: { env: { DB: database } },
+  value: { env: { DB: database, MEDIA: { put: async () => {}, get: async () => null, delete: async () => {} } } },
 });
 
 const { addComment } = await import("../lib/blog");
@@ -81,7 +81,7 @@ beforeEach(() => {
   database.rows.clear();
   Object.defineProperty(globalThis, contextKey, {
     configurable: true,
-    value: { env: { DB: database } },
+    value: { env: { DB: database, MEDIA: { put: async () => {}, get: async () => null, delete: async () => {} } } },
   });
 });
 

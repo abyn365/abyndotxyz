@@ -1,4 +1,4 @@
-import { NextApiRequest, NextApiResponse } from "next";
+import type { NextApiRequest, NextApiResponse } from "next";
 import { kv } from "../../lib/kv";
 import { getAccessToken } from "../../lib/spotify";
 import { getCanvasInHouse } from "../../lib/spotify-canvas";

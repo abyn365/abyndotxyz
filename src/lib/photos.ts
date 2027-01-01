@@ -8,6 +8,7 @@ export interface Photo {
   tags?: string[];
   album?: string;
   music?: {
+    videoId?: string;
     title: string;
     artist: string;
     artworkUrl?: string;

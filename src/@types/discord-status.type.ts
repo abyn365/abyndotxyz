@@ -2,8 +2,8 @@ export interface LanyardActivity {
   application_id?: string;
   name: string;
   type?: number;
-  details?: string;
-  state?: string;
+  details?: string | null;
+  state?: string | null;
   emoji?: {
     id?: string;
     name: string;
@@ -44,12 +44,12 @@ export interface StatusData {
   activities?: Array<{
     name: string;
     type?: number;
-    details?: string;
-    state?: string;
+    details?: string | null;
+    state?: string | null;
     image?: string | null;
     smallImage?: string | null;
-    largeText?: string;
-    smallText?: string;
+    largeText?: string | null;
+    smallText?: string | null;
     timestamps?: {
       start: number;
       end?: number;
@@ -58,12 +58,12 @@ export interface StatusData {
   activity?: {
     name: string;
     type?: number;
-    details?: string;
-    state?: string;
+    details?: string | null;
+    state?: string | null;
     image?: string | null;
     smallImage?: string | null;
-    largeText?: string;
-    smallText?: string;
+    largeText?: string | null;
+    smallText?: string | null;
     timestamps?: {
       start: number;
       end?: number;

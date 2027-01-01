@@ -9,27 +9,9 @@ if ! command -v bun >/dev/null 2>&1; then
   exit 1
 fi
 
-node_major="$(node -p 'process.versions.node.split(".")[0]')"
-if [[ "$node_major" != "22" ]]; then
-  node22_bin=""
-  for nvm_root in "${NVM_DIR:-}" "$HOME/.nvm" "$HOME/nvm"; do
-    [[ -n "$nvm_root" && -d "$nvm_root/versions/node" ]] || continue
-    for candidate in "$nvm_root"/versions/node/v22*/bin; do
-      if [[ -x "$candidate/node" ]]; then
-        node22_bin="$candidate"
-        break 2
-      fi
-    done
-  done
-
-  if [[ -z "$node22_bin" ]]; then
-    echo "Cloudflare builds require Node 22. Install it or run 'nvm use 22', then retry." >&2
-    exit 1
-  fi
-
-  PATH="$node22_bin:$PATH"
-  export PATH
-  echo "Using Node $(node --version) for the OpenNext build."
+if ! node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 17) ? 0 : 1)'; then
+  echo "SvelteKit builds require Node.js 22.17 or newer." >&2
+  exit 1
 fi
 
 if [[ ! -t 0 ]]; then
@@ -193,8 +175,7 @@ if ! worker_has_secret ADMIN_PASSWORD_HASH || [[ "${ROTATE_ADMIN_PASSWORD:-0}" =
 fi
 
 echo "Running project checks and building the Worker..."
-bun run lint
-bun x tsc --noEmit
+bun run typecheck
 bun test
 bun run build
 

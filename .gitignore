@@ -8,10 +8,12 @@
 # testing
 /coverage
 
-# next.js
+# generated builds
+/.svelte-kit/
+/.cloudflare/
 /.next/
-/out/
 /.open-next/
+/out/
 /.wrangler/
 /.dev.vars*
 

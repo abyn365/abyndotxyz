@@ -276,6 +276,23 @@ export function parseMarkdown(markdown: string): string {
 }
 
 // Helper to replace inline styles without touching HTML structures
+function safeMarkdownUrl(value: string, image: boolean): string | null {
+  const url = value.trim();
+  if (!url || /[\u0000-\u001f\u007f]/.test(url)) return null;
+
+  try {
+    const protocol = new URL(url, "https://diri.pp.ua").protocol;
+    const allowed = image
+      ? ["http:", "https:"]
+      : ["http:", "https:", "mailto:", "tel:"];
+    if (!allowed.includes(protocol)) return null;
+  } catch {
+    return null;
+  }
+
+  return url.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
 function replaceInlineMarkdown(text: string): string {
   let textState = text;
   const inlinePlaceholders: string[] = [];
@@ -290,14 +307,19 @@ function replaceInlineMarkdown(text: string): string {
 
   // 2. Images: ![alt](url)
   textState = textState.replace(/!\[(.*?)\]\((.*?)\)/g, (match, alt, url) => {
-    const tag = `<img src="${url}" alt="${alt}" class="inline-block max-h-[420px] w-auto my-1.5 object-cover border border-[var(--card-border)] shadow-sm rounded-lg mx-0.5 align-middle" />`;
+    const safeUrl = safeMarkdownUrl(url, true);
+    if (!safeUrl) return alt;
+    const safeAlt = alt.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    const tag = `<img src="${safeUrl}" alt="${safeAlt}" class="inline-block max-h-[420px] w-auto my-1.5 object-cover border border-[var(--card-border)] shadow-sm rounded-lg mx-0.5 align-middle" />`;
     const index = inlinePlaceholders.push(tag) - 1;
     return `\uFFFCINLINEPLACEHOLDER${index}\uFFFC`;
   });
 
   // 3. Links: [text](url) (replace open/close tags with placeholders, keeping inner text open to markdown parsing)
   textState = textState.replace(/\[(.*?)\]\((.*?)\)/g, (match, linkText, url) => {
-    const openTag = `<a href="${url}" class="text-[var(--accent)] underline hover:opacity-85 font-medium" target="_blank" rel="noopener noreferrer">`;
+    const safeUrl = safeMarkdownUrl(url, false);
+    if (!safeUrl) return linkText;
+    const openTag = `<a href="${safeUrl}" class="text-[var(--accent)] underline hover:opacity-85 font-medium" target="_blank" rel="noopener noreferrer">`;
     const closeTag = `</a>`;
     const openIndex = inlinePlaceholders.push(openTag) - 1;
     const closeIndex = inlinePlaceholders.push(closeTag) - 1;

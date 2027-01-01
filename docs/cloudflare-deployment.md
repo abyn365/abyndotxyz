@@ -1,15 +1,15 @@
 # Cloudflare deployment
 
-The site runs as a Cloudflare Worker built with OpenNext. D1 stores application data. The private R2 bucket `mine` stores uploads and is accessed through the `MEDIA` binding.
+The site runs as a Cloudflare Worker built with SvelteKit's Cloudflare adapter. D1 stores application data. The private R2 bucket `mine` stores uploads and is accessed through the `MEDIA` binding. `cloudflare.config.ts` configures the Vite/Workers runtime; `wrangler.toml` configures direct Wrangler deploys.
 
 ## What you need
 
-- Bun and Node.js 22 (`.nvmrc` selects the version). The setup script switches to an installed Node 22 when needed; Node 24 triggers an esbuild deadlock in the OpenNext bundle step.
+- Bun and Node.js 22.17 or newer (`.nvmrc` selects Node 22).
 - Wrangler authenticated to the Cloudflare account that manages `diri.pp.ua`.
 - The D1 database and R2 bucket named in `wrangler.toml`.
 - A Turnstile widget for `diri.pp.ua`, with its public site key and secret key.
 
-The current Worker is created by the first deployment. The D1 database and R2 bucket must already exist. If you use another Cloudflare account, create those resources and update their IDs or names in `wrangler.toml`.
+The current Worker is created by the first deployment. The D1 database and R2 bucket must already exist. If you use another Cloudflare account, create those resources and update their IDs or names in both `cloudflare.config.ts` and `wrangler.toml`.
 
 ## Prepare Cloudflare
 
@@ -43,7 +43,7 @@ The command:
 1. Shows any uncommitted changes and asks whether to deploy the entire worktree.
 2. Lists the Cloudflare account's D1/R2 resources so you can confirm they match `wrangler.toml`.
 3. Checks which Worker secrets already exist. Existing required and optional secrets are kept, because Wrangler cannot read their values back.
-4. Reuses `NEXT_PUBLIC_TURNSTILE_SITE_KEY` from the shell, `.env.local`, or `.env`. If it is not set, setup asks once and saves it to the ignored `.env.local` file.
+4. Reuses `NEXT_PUBLIC_TURNSTILE_SITE_KEY` from the shell, `.env.local`, or `.env`. If it is not set, setup asks once and saves it to the ignored `.env.local` file for the SvelteKit build.
 5. Prompts only for missing required Worker secrets. It hashes a newly entered admin password locally with the project's PBKDF2-SHA-256 format (100,000 iterations).
 6. Runs lint, type-checking, tests, and the Cloudflare build.
 7. Requires applying pending remote D1 migrations before deployment. Declining cancels the deployment.

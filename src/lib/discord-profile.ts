@@ -142,7 +142,7 @@ function parseConnection(value: unknown): DiscordProfileConnection | null {
   const type = stringValue(account?.type);
   const id = stringValue(account?.id);
   const name = stringValue(account?.name);
-  if (!type || !id || !name) return null;
+  if (!account || !type || !id || !name) return null;
 
   return {
     type,
@@ -159,7 +159,7 @@ function parseBadge(value: unknown): DiscordProfileBadge | null {
   const id = stringValue(badge?.id);
   const description = stringValue(badge?.description);
   const icon = stringValue(badge?.icon);
-  if (!id || !description || !icon) return null;
+  if (!badge || !id || !description || !icon) return null;
 
   return {
     id,
@@ -177,7 +177,7 @@ function parseWidgets(value: unknown): DiscordProfileWidget[] {
     const widget = asRecord(entry);
     const data = asRecord(widget?.data);
     const id = stringValue(widget?.id);
-    if (!id || data?.type !== "current_games") return [];
+    if (!widget || !id || data?.type !== "current_games") return [];
 
     const gameIds = Array.isArray(data.games)
       ? data.games.flatMap((game) => {
@@ -219,7 +219,7 @@ function parseProfileMetadata(
         const collectible = asRecord(entry);
         const skuId = stringValue(collectible?.sku_id);
         const type = finiteNumber(collectible?.type);
-        if (!skuId || type === undefined) return [];
+        if (!collectible || !skuId || type === undefined) return [];
         return [
           {
             sku_id: skuId,

@@ -1,6 +1,6 @@
 # Local development on Windows
 
-Install Bun and Node.js 20.9 or newer. From the repository root, run:
+Install Bun and Node.js 22.17 or newer. From the repository root, run:
 
 ```powershell
 bun install
@@ -8,7 +8,7 @@ Copy-Item .env.example .env
 bun run dev
 ```
 
-The site runs at `http://localhost:3000`. The development command applies migrations to Wrangler's local D1 database before starting Next.js. Add credentials to `.env` only for integrations you plan to test.
+The site runs at `http://localhost:5173`. The development command applies migrations to Wrangler's local D1 database before starting Vite. Add credentials to `.env` only for integrations you plan to test.
 
 Run the test suite with:
 

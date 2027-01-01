@@ -1360,7 +1360,6 @@
 
   let animationFrame = 0;
   let clockInterval = 0;
-  let weatherInterval = 0;
   const bottomStatus = document.getElementById("bottomStatus");
   const sceneTime = document.getElementById("sceneTime");
   const timeSlider = document.getElementById("timeSlider");
@@ -1449,50 +1448,14 @@
     return "cloudy";
   }
 
-  async function syncWeather() {
-    try {
-      const response = await fetch("/api/weather", { cache: "no-store" });
-      if (!response.ok) throw new Error(`Weather request failed: ${response.status}`);
-      const data = await response.json();
-
-      if (typeof data.weatherCode !== "number") {
-        throw new Error("Weather response is missing its weather code");
-      }
-
-      if (typeof data.timezone === "string") {
-        new Intl.DateTimeFormat("en", { timeZone: data.timezone });
-        sceneState.timeZone = data.timezone;
-      }
-
-      sceneState.weather = weatherTypeFromCode(data.weatherCode);
-      sceneState.weatherDescription =
-        typeof data.weatherDescription === "string"
-          ? data.weatherDescription
-          : "unavailable";
-      if (!sceneState.isManual) syncSystemClock();
-      updateSceneUI();
-      updateAnimation();
-    } catch (error) {
-      console.error("Could not update scene weather", error);
-      sceneState.weatherDescription = "unavailable";
-      updateSceneUI();
-    }
-  }
-
   function setSceneVisibility(visible) {
     sceneState.visible = visible;
     if (visible) {
       syncSystemClock();
-      syncWeather();
       if (!clockInterval) clockInterval = window.setInterval(syncSystemClock, 30000);
-      if (!weatherInterval) {
-        weatherInterval = window.setInterval(syncWeather, 10 * 60 * 1000);
-      }
     } else {
       window.clearInterval(clockInterval);
-      window.clearInterval(weatherInterval);
       clockInterval = 0;
-      weatherInterval = 0;
     }
     updateAnimation();
   }
@@ -1542,6 +1505,26 @@
         connection: typeof incoming.connection === "string" ? incoming.connection : "unavailable",
         activity: typeof incoming.activity === "string" ? incoming.activity : null
       };
+    }
+    const incomingWeather = event.data.weather;
+    if (incomingWeather && typeof incomingWeather === "object") {
+      if (typeof incomingWeather.weatherCode === "number") {
+        sceneState.weather = weatherTypeFromCode(incomingWeather.weatherCode);
+      }
+      if (typeof incomingWeather.description === "string") {
+        sceneState.weatherDescription = incomingWeather.description;
+      }
+      if (typeof incomingWeather.timezone === "string") {
+        try {
+          new Intl.DateTimeFormat("en", { timeZone: incomingWeather.timezone });
+          sceneState.timeZone = incomingWeather.timezone;
+        } catch {
+          sceneState.weatherDescription = "unavailable";
+        }
+      }
+      if (!sceneState.isManual) syncSystemClock();
+    } else {
+      sceneState.weatherDescription = "unavailable";
     }
     updateSceneUI();
     if (typeof event.data.visible === "boolean" && event.data.visible !== sceneState.visible) {

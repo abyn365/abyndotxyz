@@ -1,6 +1,6 @@
-import { NextApiRequest, NextApiResponse } from 'next'
+import type { NextApiRequest, NextApiResponse } from 'next'
 import { getNowPlaying, getQueue, getAccessToken, SpotifyRefreshTokenExpiredError } from "../../lib/spotify";
-import { NowPlayingSong, UpcomingQueueItem } from "../../@types/now-playing-song.type";
+import type { NowPlayingSong, UpcomingQueueItem } from "../../@types/now-playing-song.type";
 import { kv } from "../../lib/kv";
 import { getCanvasInHouse } from "../../lib/spotify-canvas";
 

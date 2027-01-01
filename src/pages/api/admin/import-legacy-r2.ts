@@ -1,8 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getAdminSession, verifyCsrfRequest } from "../../../lib/auth";
 import { getCloudflareBindings } from "../../../lib/cloudflare";
-import { BlogMetadata, BlogPost } from "../../../lib/blog";
-import { Photo } from "../../../lib/photos";
+import type { BlogMetadata, BlogPost } from "../../../lib/blog";
+import type { Photo } from "../../../lib/photos";
 import { migrateLegacyR2Url, migrateLegacyR2Urls } from "../../../lib/r2";
 import { kv } from "../../../lib/kv";
 
