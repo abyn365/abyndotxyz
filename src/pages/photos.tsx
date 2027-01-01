@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import Head from "next/head";
+import Link from "next/link";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   Grid,
@@ -14,7 +15,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { PageFooter } from "../components/PageFooter";
-import { getPhotos } from "../lib/photos";
+import { getPhotoAlbums, getPhotos, PhotoAlbum } from "../lib/photos";
 import type { GetServerSideProps } from "next";
 
 interface Photo {
@@ -36,6 +37,12 @@ interface Photo {
 }
 
 const loadedImages = new Set<string>();
+
+export interface PhotosPageProps {
+  photos?: Photo[];
+  albums?: PhotoAlbum[];
+  album?: PhotoAlbum | null;
+}
 
 export function getPhotoSwipeDirection(
   deltaX: number,
@@ -95,7 +102,11 @@ function GalleryImage({
 
 
 
-export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[] }) {
+export default function PhotosPage({
+  photos: initialPhotos,
+  albums = [],
+  album = null,
+}: PhotosPageProps) {
   const prefersReducedMotion = useReducedMotion();
   const [photos, setPhotos] = useState<Photo[]>(initialPhotos || []);
   const [loading, setLoading] = useState(!initialPhotos);
@@ -178,10 +189,14 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
   const tagsList = ["All", ...Array.from(new Set(photos.flatMap((p) => p.tags || [])))];
 
   // Filter photos
-  const filteredPhotos = photos.filter((photo) => {
-    if (selectedTag === "All") return true;
-    return photo.tags?.includes(selectedTag);
-  });
+  const filteredPhotos = useMemo(
+    () =>
+      photos.filter((photo) => {
+        if (selectedTag === "All") return true;
+        return photo.tags?.includes(selectedTag);
+      }),
+    [photos, selectedTag]
+  );
 
   useEffect(() => {
     if (!filteredPhotos.length) return;
@@ -189,6 +204,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
     if (!id) return;
     const index = filteredPhotos.findIndex((photo) => photo.id === id);
     if (index >= 0) {
+      setVisibleCount((count) => Math.max(count, index + 1));
       setZoomIndex(index);
       requestAnimationFrame(() => {
         document.getElementById(`photo-${id}`)?.scrollIntoView({
@@ -200,10 +216,27 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
   }, [filteredPhotos]);
 
   useEffect(() => {
+    const syncViewerFromHistory = () => {
+      const id = decodeURIComponent(window.location.hash.replace(/^#/, ""));
+      const index = filteredPhotos.findIndex((photo) => photo.id === id);
+      setZoomIndex(index < 0 ? null : index);
+    };
+    window.addEventListener("popstate", syncViewerFromHistory);
+    return () => window.removeEventListener("popstate", syncViewerFromHistory);
+  }, [filteredPhotos]);
+
+  useEffect(() => {
     if (zoomIndex === null) return;
     const photo = filteredPhotos[zoomIndex];
     if (!photo) return;
-    window.history.replaceState(null, "", `#${encodeURIComponent(photo.id)}`);
+    const nextHash = `#${encodeURIComponent(photo.id)}`;
+    if (window.location.hash !== nextHash) {
+      window.history.pushState(
+        null,
+        "",
+        `${window.location.pathname}${window.location.search}${nextHash}`
+      );
+    }
   }, [zoomIndex, filteredPhotos]);
 
   // Handle infinite scroll / progressive loading
@@ -231,6 +264,17 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
   const displayedPhotos = filteredPhotos.slice(0, visibleCount);
 
   const isViewerOpen = zoomIndex !== null;
+
+  const closePhotoViewer = () => {
+    setZoomIndex(null);
+    if (window.location.hash) {
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${window.location.search}`
+      );
+    }
+  };
 
   const showViewerControls = () => {
     setViewerControlsVisible(true);
@@ -321,7 +365,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
     if (zoomIndex === null) return;
 
     if (event.key === "Escape") {
-      setZoomIndex(null);
+      closePhotoViewer();
       return;
     }
     if (event.key === "ArrowLeft") {
@@ -374,7 +418,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
   return (
     <>
       <Head>
-        <title>Photos | Abyan</title>
+        <title>{album ? `${album.name} | Photos` : "Photos"} | Abyan</title>
         <meta name="description" content="Personal photo gallery showcasing photography, design works, and captured moments." />
       </Head>
 
@@ -385,12 +429,68 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
           <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div className="space-y-3">
               <h1 className="font-display text-4xl font-black tracking-tight text-[var(--text-primary)] sm:text-5xl">
-                Gallery
+                {album?.name || "Gallery"}
               </h1>
               <p className="max-w-md text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
-                A diary of captures, design snaps, and misc from my life.
+                {album
+                  ? `${filteredPhotos.length} photographs from this album.`
+                  : "A diary of captures, design snaps, and misc from my life."}
               </p>
+              {album && (
+                <Link
+                  href="/photos"
+                  className="inline-block text-sm text-[var(--text-secondary)] underline underline-offset-4 hover:text-[var(--text-primary)]"
+                >
+                  All albums
+                </Link>
+              )}
             </div>
+
+            {!album && albums.length > 0 && (
+              <section className="mb-12" aria-labelledby="photo-albums-heading">
+                <h2
+                  id="photo-albums-heading"
+                  className="mb-4 text-sm text-[var(--text-secondary)]"
+                >
+                  Albums
+                </h2>
+                <div className="grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+                  {albums.map((item) => {
+                    const cover = photos.find((photo) => photo.id === item.coverPhotoId);
+                    const albumPhotos = photos.filter((photo) => photo.album === item.name);
+                    return (
+                      <Link
+                        key={item.slug}
+                        href={`/photos/${encodeURIComponent(item.slug)}`}
+                        className="group min-w-0"
+                      >
+                        <div className="aspect-[4/3] overflow-hidden bg-[var(--bg-secondary)]">
+                          {cover && (
+                            <img
+                              src={cover.url}
+                              alt=""
+                              width={1200}
+                              height={900}
+                              loading="lazy"
+                              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02] motion-reduce:transition-none"
+                              style={{ aspectRatio: cover.aspectRatio }}
+                            />
+                          )}
+                        </div>
+                        <div className="mt-2 flex items-baseline justify-between gap-3">
+                          <h3 className="truncate font-medium text-[var(--text-primary)]">
+                            {item.name}
+                          </h3>
+                          <span className="shrink-0 text-xs text-[var(--text-secondary)]">
+                            {albumPhotos.length}
+                          </span>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
             {/* Layout Toggle Button */}
             <button
@@ -488,7 +588,9 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                     className={`group relative mb-4 inline-block cursor-zoom-in overflow-hidden rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] p-0 text-left transition-colors ${
                       isMasonry ? "inline-block w-full break-inside-avoid" : "aspect-square"
                     }`}
-                    aria-label={`View photo: ${photo.description || "Photo"}`}
+                    aria-label={`View photo: ${photo.description || "Photo"}${
+                      photo.music ? `, with ${photo.music.title} by ${photo.music.artist}` : ""
+                    }`}
                   >
                     <div className="relative w-full h-full overflow-hidden">
                       <GalleryImage photo={photo} isMasonry={isMasonry} />
@@ -498,6 +600,11 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
                         {photo.description && (
                           <p className="text-xs text-white leading-relaxed line-clamp-3 font-medium">
                             {photo.description}
+                          </p>
+                        )}
+                        {photo.music && (
+                          <p className="mt-1 truncate text-[10px] text-white/85">
+                            Music: {photo.music.title}
                           </p>
                         )}
                         {photo.tags && photo.tags.length > 0 && (
@@ -558,7 +665,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
               ) {
                 return;
               }
-              setZoomIndex(null);
+              closePhotoViewer();
             }}
           >
             {/* Top Toolbar */}
@@ -577,7 +684,7 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
               <button
                 ref={closeButtonRef}
                 type="button"
-                onClick={() => setZoomIndex(null)}
+                onClick={closePhotoViewer}
                 aria-label="Close photo viewer"
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-white/30 bg-zinc-900/95 text-white transition-colors hover:bg-zinc-800 active:bg-zinc-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
@@ -809,6 +916,15 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
               )}
               {filteredPhotos[zoomIndex].music && (
                 <div className="mx-auto flex min-h-11 items-center gap-2 rounded-md border border-white/20 bg-black/30 px-3 text-left">
+                  {filteredPhotos[zoomIndex].music?.artworkUrl && (
+                    <img
+                      src={filteredPhotos[zoomIndex].music.artworkUrl}
+                      alt=""
+                      width={40}
+                      height={40}
+                      className="h-10 w-10 shrink-0 object-cover"
+                    />
+                  )}
                   {filteredPhotos[zoomIndex].music?.sourceUrl ? (
                     <a
                       href={filteredPhotos[zoomIndex].music?.sourceUrl}
@@ -859,10 +975,11 @@ export default function PhotosPage({ photos: initialPhotos }: { photos?: Photo[]
 }
 
 export const getServerSideProps: GetServerSideProps = async () => {
-  const photos = await getPhotos();
+  const [photos, albums] = await Promise.all([getPhotos(), getPhotoAlbums()]);
   return {
     props: {
       photos,
+      albums,
     },
   };
 };

@@ -48,13 +48,13 @@ describe('TimeWeather', () => {
 
     expect(shouldShowAwakeStatus(2, active)).toBe(true);
     expect(shouldShowAwakeStatus(2, false)).toBe(false);
-    expect(getAwakeStatusText(2, active)).toBe(
-      "I'm doing something on Discord, so I should be awake."
-    );
+    expect(getAwakeStatusText(2, active)).toBe("I'm doing something on Discord.");
     expect(getAwakeStatusText(2, active, "playing a game")).toBe(
-      "I'm playing a game, so I should be awake."
+      "I'm on Discord, playing a game."
     );
-    expect(getAwakeStatusText(14, active)).toBe("I'm probably awake right now.");
+    expect(getAwakeStatusText(14, active, "playing a game")).toBe(
+      "I'm on Discord, playing a game."
+    );
     expect(getAwakeStatusText(2, false)).toBe("I'm probably asleep right now.");
     expect(
       hasActiveDiscordActivity({
@@ -105,6 +105,24 @@ describe('TimeWeather', () => {
         spotify: null,
       })
     ).toBeNull();
+  });
+
+  it("describes multiple active activities without hiding Spotify", () => {
+    expect(
+      describeDiscordActivity({
+        activities: [
+          { name: "Minecraft", type: 0 },
+          { name: "YouTube", details: "Video title", type: 3 },
+          { name: "Spotify", type: 2 },
+        ],
+        spotify: {
+          album: "Album",
+          album_art_url: "",
+          artist: "Artist",
+          song: "Song",
+        },
+      })
+    ).toBe("playing Minecraft and watching Video title and listening to Song");
   });
 
   it('renders moon for time and weather when API reports isDay false (night)', async () => {

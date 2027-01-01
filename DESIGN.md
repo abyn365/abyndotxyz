@@ -1,15 +1,15 @@
 # Design direction
 
-Reading this as: a personal homepage for friends, readers, and collaborators, in an original Yogyakarta street-journal style, dial ENERGY 3 / RHYTHM 3 / MOTION 2.
+Reading this as: a personal portfolio for friends, readers, and collaborators, in a dark, text-led city journal style informed by the supplied Phin screenshots, dial ENERGY 3 / RHYTHM 3 / MOTION 2.
 
-- Palette: warm paper, deep botanical ink, and fired-clay red make the page feel rooted in the city without borrowing Discord's colors.
-- Typography: Sen gives the profile name a broad, friendly voice; Jost keeps dense activity and guestbook details easy to read.
-- Layout: an oversized profile lead, an opt-in pixel-scene window, paired biography and connection areas, and varied lower sections make the page feel authored rather than templated.
-- Content: live profile, Discord activity, GitHub data, photos, and guestbook entries stay real; no new stats, people, or claims are added.
-- Surfaces: paper and ink do most of the work; stronger framing is reserved for the live scene and controls that need a clear boundary.
-- Mobile: the lead, profile details, sections, and guestbook reflow in source order; tap targets stay at least 44px.
-- Motion: the live scene remains minimized until opened, and minimizing unmounts it; decorative transitions yield to reduced-motion preferences.
-- Identity: wayfinding-style labels and the user's own Yogyakarta pixel art connect the page's sections without a decorative grid or Discord styling.
+- Palette: near-black and warm white follow the reference's high contrast; muted gray-blue labels support a pale-blue accent reserved for selected controls and links.
+- Typography: Jost carries the text-heavy page, while Sen gives the profile name a distinct voice.
+- Layout: a compact introduction leads into the opt-in Yogyakarta scene; narrow reading sections give way to wider artwork and photography.
+- Content: preserve real profile, Discord, GitHub, photo, and guestbook data; add no invented metrics or claims.
+- Surfaces: open space and quiet dividers keep attention on the writing; frame only interactive panels, photos, and forms.
+- Mobile: reflow the introduction and sections for narrow screens; keep controls thumb-sized and confine photo-strip scrolling to its own region.
+- Motion: transitions clarify state changes; the live scene starts minimized and honors reduced-motion preferences.
+- Identity: the site's own Yogyakarta pixel art and live profile data provide its character. Use Phin's visual cues without copying its identity, wording, or exact composition.
 - Reading time: estimate from each post's actual Markdown content at about 200 words per minute; do not store or invent a fixed estimate.
 
 ## Implementation learnings

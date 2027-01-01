@@ -35,6 +35,8 @@ import { AdminBadge } from "../components/AdminBadge";
 import { parseMarkdown } from "../lib/markdown";
 import { matchesAdminUsername } from "../lib/identity";
 import type { IpSecurityData } from "../lib/ip-security";
+import type { PhotoAlbum } from "../lib/photos";
+import type { YouTubeMusicTrack } from "../lib/paxsenix";
 
 interface BlogPost {
   slug: string;
@@ -168,6 +170,11 @@ export default function AdminDashboard() {
 
   // Photos states
   const [photos, setPhotos] = useState<Photo[]>([]);
+  const [albums, setAlbums] = useState<PhotoAlbum[]>([]);
+  const [albumNameDrafts, setAlbumNameDrafts] = useState<Record<string, string>>({});
+  const [albumNameInput, setAlbumNameInput] = useState("");
+  const [albumError, setAlbumError] = useState("");
+  const [albumSaving, setAlbumSaving] = useState(false);
   const [photosLoading, setPhotosLoading] = useState(true);
   const [editingPhoto, setEditingPhoto] = useState<Photo | null>(null);
   const [isCreatingPhoto, setIsCreatingPhoto] = useState(false);
@@ -182,6 +189,10 @@ export default function AdminDashboard() {
   const [photoMusicArtwork, setPhotoMusicArtwork] = useState("");
   const [photoMusicUrl, setPhotoMusicUrl] = useState("");
   const [photoMusicStart, setPhotoMusicStart] = useState("0");
+  const [photoMusicQuery, setPhotoMusicQuery] = useState("");
+  const [photoMusicResults, setPhotoMusicResults] = useState<YouTubeMusicTrack[]>([]);
+  const [photoMusicSearching, setPhotoMusicSearching] = useState(false);
+  const [photoMusicSearchError, setPhotoMusicSearchError] = useState("");
   const [photoSaving, setPhotoSaving] = useState(false);
   const [photoError, setPhotoError] = useState("");
   const [photoSuccess, setPhotoSuccess] = useState("");
@@ -559,15 +570,140 @@ export default function AdminDashboard() {
   const fetchPhotos = async () => {
     setPhotosLoading(true);
     try {
-      const res = await fetch("/api/photos");
-      const data = await res.json();
-      if (data.success) {
-        setPhotos(data.photos || []);
+      const [photoResponse, albumResponse] = await Promise.all([
+        fetch("/api/photos"),
+        fetch("/api/albums"),
+      ]);
+      const [photoData, albumData] = await Promise.all([
+        photoResponse.json(),
+        albumResponse.json(),
+      ]);
+      if (!photoResponse.ok || !photoData.success) {
+        throw new Error(photoData.error || "Failed to load photos.");
       }
+      if (!albumResponse.ok || !albumData.success) {
+        throw new Error(albumData.error || "Failed to load albums.");
+      }
+      setPhotos(photoData.photos || []);
+      setAlbums(albumData.albums || []);
+      setAlbumNameDrafts(
+        Object.fromEntries(
+          (albumData.albums || []).map((album: PhotoAlbum) => [album.slug, album.name])
+        )
+      );
     } catch (e) {
-      console.error("Failed to load photos", e);
+      console.error("Failed to load gallery data:", e);
     } finally {
       setPhotosLoading(false);
+    }
+  };
+
+  const handleCreateAlbum = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const name = albumNameInput.trim();
+    if (!name) return;
+    setAlbumSaving(true);
+    setAlbumError("");
+    try {
+      const response = await fetch("/api/albums", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-csrf-token": csrfToken,
+        },
+        body: JSON.stringify({ name }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || "Could not create album.");
+      }
+      setAlbumNameInput("");
+      await fetchPhotos();
+    } catch (error) {
+      console.error("Failed to create photo album:", error);
+      setAlbumError(error instanceof Error ? error.message : "Could not create album.");
+    } finally {
+      setAlbumSaving(false);
+    }
+  };
+
+  const handleSetAlbumCover = async (album: PhotoAlbum, coverPhotoId: string) => {
+    setAlbumError("");
+    try {
+      const response = await fetch("/api/albums", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-csrf-token": csrfToken,
+        },
+        body: JSON.stringify({
+          ...album,
+          coverPhotoId: coverPhotoId || undefined,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || "Could not update album cover.");
+      }
+      setAlbums((current) =>
+        current.map((item) => (item.slug === album.slug ? data.album : item))
+      );
+    } catch (error) {
+      console.error("Failed to update album cover:", error);
+      setAlbumError(error instanceof Error ? error.message : "Could not update album cover.");
+    }
+  };
+
+  const handleRenameAlbum = async (
+    event: React.FormEvent,
+    album: PhotoAlbum
+  ) => {
+    event.preventDefault();
+    const name = albumNameDrafts[album.slug]?.trim();
+    if (!name || name === album.name) return;
+    setAlbumError("");
+    try {
+      const response = await fetch("/api/albums", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-csrf-token": csrfToken,
+        },
+        body: JSON.stringify({ ...album, name }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || "Could not rename album.");
+      }
+      await fetchPhotos();
+    } catch (error) {
+      console.error("Failed to rename photo album:", error);
+      setAlbumError(error instanceof Error ? error.message : "Could not rename album.");
+    }
+  };
+
+  const handleDeleteAlbum = async (album: PhotoAlbum) => {
+    if (!confirm(`Delete “${album.name}” and remove its album assignment from photos?`)) {
+      return;
+    }
+    setAlbumError("");
+    try {
+      const response = await fetch("/api/albums", {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          "x-csrf-token": csrfToken,
+        },
+        body: JSON.stringify({ slug: album.slug }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || "Could not delete album.");
+      }
+      await fetchPhotos();
+    } catch (error) {
+      console.error("Failed to delete photo album:", error);
+      setAlbumError(error instanceof Error ? error.message : "Could not delete album.");
     }
   };
 
@@ -767,6 +903,9 @@ export default function AdminDashboard() {
     setPhotoMusicArtwork(photo.music?.artworkUrl || "");
     setPhotoMusicUrl(photo.music?.sourceUrl || "");
     setPhotoMusicStart(String(photo.music?.startMs || 0));
+    setPhotoMusicQuery("");
+    setPhotoMusicResults([]);
+    setPhotoMusicSearchError("");
     setPhotoError("");
     setPhotoSuccess("");
   };
@@ -785,6 +924,9 @@ export default function AdminDashboard() {
     setPhotoMusicArtwork("");
     setPhotoMusicUrl("");
     setPhotoMusicStart("0");
+    setPhotoMusicQuery("");
+    setPhotoMusicResults([]);
+    setPhotoMusicSearchError("");
     setPhotoError("");
     setPhotoSuccess("");
   };
@@ -799,8 +941,47 @@ export default function AdminDashboard() {
     setPhotoMusicArtwork("");
     setPhotoMusicUrl("");
     setPhotoMusicStart("0");
+    setPhotoMusicQuery("");
+    setPhotoMusicResults([]);
+    setPhotoMusicSearchError("");
     setPhotoError("");
     setPhotoSuccess("");
+  };
+
+  const handleSearchPhotoMusic = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const query = photoMusicQuery.trim();
+    if (!query) return;
+    setPhotoMusicSearching(true);
+    setPhotoMusicSearchError("");
+    try {
+      const response = await fetch(
+        `/api/music-search?q=${encodeURIComponent(query)}`
+      );
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Music search is unavailable.");
+      }
+      setPhotoMusicResults(data.tracks || []);
+      if (!data.tracks?.length) setPhotoMusicSearchError("No matching tracks found.");
+    } catch (error) {
+      console.error("Photo music search failed:", error);
+      setPhotoMusicSearchError(
+        error instanceof Error ? error.message : "Music search is unavailable."
+      );
+    } finally {
+      setPhotoMusicSearching(false);
+    }
+  };
+
+  const handleSelectPhotoMusic = (track: YouTubeMusicTrack) => {
+    setPhotoMusicTitle(track.title);
+    setPhotoMusicArtist(track.artist);
+    setPhotoMusicArtwork(track.thumbnail);
+    setPhotoMusicUrl(
+      `https://music.youtube.com/watch?v=${encodeURIComponent(track.videoId)}`
+    );
+    setPhotoMusicSearchError("");
   };
 
   const autoDetectAspectRatio = (url: string) => {
@@ -2652,6 +2833,129 @@ export default function AdminDashboard() {
             <div className="space-y-6">
               {!isCreatingPhoto && !editingPhoto ? (
                 <>
+                  <section
+                    className="space-y-4 border-b border-[var(--card-border)] pb-6"
+                    aria-labelledby="admin-albums-heading"
+                  >
+                    <div className="flex flex-wrap items-baseline justify-between gap-3">
+                      <h2
+                        id="admin-albums-heading"
+                        className="text-sm font-medium text-[var(--text-primary)]"
+                      >
+                        Albums
+                      </h2>
+                      <span className="text-xs text-[var(--text-secondary)]">
+                        {albums.length} {albums.length === 1 ? "album" : "albums"}
+                      </span>
+                    </div>
+                    <form
+                      onSubmit={handleCreateAlbum}
+                      className="flex flex-col gap-2 sm:flex-row"
+                    >
+                      <label className="sr-only" htmlFor="new-photo-album">
+                        New album name
+                      </label>
+                      <input
+                        id="new-photo-album"
+                        value={albumNameInput}
+                        onChange={(event) => setAlbumNameInput(event.target.value)}
+                        maxLength={80}
+                        placeholder="New album name"
+                        className="min-h-11 min-w-0 flex-1 border-b border-[var(--card-border)] bg-transparent px-1 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={albumSaving || !albumNameInput.trim()}
+                        className="min-h-11 px-3 text-sm text-[var(--text-primary)] underline underline-offset-4 disabled:opacity-50"
+                      >
+                        {albumSaving ? "Saving…" : "Create album"}
+                      </button>
+                    </form>
+                    {albums.length > 0 && (
+                      <ul className="divide-y divide-[var(--card-border)]">
+                        {albums.map((album) => {
+                          const albumPhotos = photos.filter(
+                            (photo) => photo.album === album.name
+                          );
+                          return (
+                            <li
+                              key={album.slug}
+                              className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center"
+                            >
+                              <form
+                                onSubmit={(event) => handleRenameAlbum(event, album)}
+                                className="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:items-center"
+                              >
+                                <label className="sr-only" htmlFor={`album-name-${album.slug}`}>
+                                  Album name
+                                </label>
+                                <input
+                                  id={`album-name-${album.slug}`}
+                                  value={albumNameDrafts[album.slug] ?? album.name}
+                                  onChange={(event) =>
+                                    setAlbumNameDrafts((drafts) => ({
+                                      ...drafts,
+                                      [album.slug]: event.target.value,
+                                    }))
+                                  }
+                                  maxLength={80}
+                                  className="min-h-11 min-w-0 max-w-56 border-b border-transparent bg-transparent text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                                />
+                                <p className="text-xs text-[var(--text-secondary)]">
+                                  {albumPhotos.length} {albumPhotos.length === 1 ? "photo" : "photos"}
+                                </p>
+                                {albumNameDrafts[album.slug]?.trim() !== album.name && (
+                                  <button
+                                    type="submit"
+                                    className="min-h-11 px-2 text-xs text-[var(--text-secondary)] underline underline-offset-4"
+                                  >
+                                    Save name
+                                  </button>
+                                )}
+                              </form>
+                              <label className="flex min-w-0 items-center gap-2 text-xs text-[var(--text-secondary)]">
+                                <span className="shrink-0">Cover</span>
+                                <select
+                                  value={album.coverPhotoId || ""}
+                                  onChange={(event) =>
+                                    handleSetAlbumCover(album, event.target.value)
+                                  }
+                                  disabled={albumPhotos.length === 0}
+                                  className="min-h-11 min-w-0 max-w-64 border-b border-[var(--card-border)] bg-[var(--bg-primary)] px-1 text-[var(--text-primary)]"
+                                >
+                                  <option value="">First photo</option>
+                                  {albumPhotos.map((photo) => (
+                                    <option key={photo.id} value={photo.id}>
+                                      {photo.description || photo.id}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              <Link
+                                href={`/photos/${encodeURIComponent(album.slug)}`}
+                                target="_blank"
+                                className="min-h-11 self-start py-3 text-xs text-[var(--text-secondary)] underline underline-offset-4 sm:self-auto"
+                              >
+                                View
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteAlbum(album)}
+                                className="min-h-11 self-start py-3 text-xs text-red-400 underline underline-offset-4 sm:self-auto"
+                              >
+                                Delete
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    {albumError && (
+                      <p role="alert" className="text-xs text-red-400">
+                        {albumError}
+                      </p>
+                    )}
+                  </section>
                   <div className="flex items-center justify-between">
                     <h2 className="flex items-center gap-1.5 text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                       <FolderOpen className="h-4 w-4" /> Gallery Photo Items ({photos.length})
@@ -2850,6 +3154,85 @@ export default function AdminDashboard() {
                         />
                       </div>
                     </div>
+
+                    <section
+                      className="space-y-3 border-y border-[var(--card-border)] py-4"
+                      aria-labelledby="photo-music-search-heading"
+                    >
+                      <h4
+                        id="photo-music-search-heading"
+                        className="text-sm font-medium text-[var(--text-primary)]"
+                      >
+                        Find a track
+                      </h4>
+                      <form
+                        onSubmit={handleSearchPhotoMusic}
+                        className="flex flex-col gap-2 sm:flex-row"
+                      >
+                        <label className="sr-only" htmlFor="photo-music-search">
+                          Search YouTube Music
+                        </label>
+                        <input
+                          id="photo-music-search"
+                          value={photoMusicQuery}
+                          onChange={(event) => setPhotoMusicQuery(event.target.value)}
+                          maxLength={120}
+                          placeholder="Track or artist"
+                          className="min-h-11 min-w-0 flex-1 border-b border-[var(--card-border)] bg-transparent px-1 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={photoMusicSearching || !photoMusicQuery.trim()}
+                          className="min-h-11 px-3 text-sm text-[var(--text-primary)] underline underline-offset-4 disabled:opacity-50"
+                        >
+                          {photoMusicSearching ? "Searching…" : "Search"}
+                        </button>
+                      </form>
+                      {photoMusicSearchError && (
+                        <p role="status" className="text-xs text-[var(--text-secondary)]">
+                          {photoMusicSearchError}
+                        </p>
+                      )}
+                      {photoMusicResults.length > 0 && (
+                        <ul className="divide-y divide-[var(--card-border)]">
+                          {photoMusicResults.map((track) => (
+                            <li
+                              key={track.videoId}
+                              className="flex items-center gap-3 py-2"
+                            >
+                              <img
+                                src={track.thumbnail}
+                                alt=""
+                                width={48}
+                                height={48}
+                                className="h-12 w-12 shrink-0 object-cover"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleSelectPhotoMusic(track)}
+                                className="min-h-11 min-w-0 flex-1 text-left"
+                                aria-label={`Select ${track.title} by ${track.artist}`}
+                              >
+                                <span className="block truncate text-sm text-[var(--text-primary)]">
+                                  {track.title}
+                                </span>
+                                <span className="block truncate text-xs text-[var(--text-secondary)]">
+                                  {track.artist} · {track.duration}
+                                </span>
+                              </button>
+                              <a
+                                href={`https://music.youtube.com/watch?v=${encodeURIComponent(track.videoId)}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="min-h-11 shrink-0 py-3 text-xs text-[var(--text-secondary)] underline underline-offset-4"
+                              >
+                                Open
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
 
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div className="space-y-1.5">

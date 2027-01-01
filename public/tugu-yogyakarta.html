@@ -39,182 +39,187 @@
     image-rendering: crisp-edges;
   }
 
-  /* Top-left dial toggle button (Phin style) */
-  .dial-toggle {
+  .control-toggle {
     position: absolute;
-    top: 20px;
-    left: 20px;
+    top: 16px;
+    left: 16px;
     width: 36px;
     height: 36px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
     border-radius: 50%;
-    background: rgba(16, 18, 24, 0.72);
-    backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(10, 12, 16, 0.72);
     color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: grid;
+    place-items: center;
     cursor: pointer;
     z-index: 30;
-    transition: transform 0.2s ease, background 0.2s ease;
-  }
-  .dial-toggle:hover {
-    background: rgba(30, 34, 44, 0.9);
-    transform: scale(1.05);
+    transition: background 0.18s ease, border-color 0.18s ease;
   }
 
-  /* Circular 24-Hour Interactive Time Dial Card */
-  .dial-card {
+  .control-toggle:hover,
+  .control-toggle:focus-visible {
+    background: rgba(10, 12, 16, 0.94);
+    border-color: rgba(255, 255, 255, 0.55);
+  }
+
+  .control-toggle:focus-visible,
+  .scene-controls button:focus-visible,
+  .scene-controls input:focus-visible {
+    outline: 2px solid #d5e7ee;
+    outline-offset: 3px;
+  }
+
+  .scene-controls {
     position: absolute;
-    top: 66px;
-    left: 20px;
-    width: 232px;
-    background: rgba(14, 16, 22, 0.85);
-    backdrop-filter: blur(18px);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 20px;
-    padding: 20px 18px 16px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+    top: 62px;
+    left: 16px;
+    width: min(320px, calc(100vw - 32px));
+    padding: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(10, 12, 16, 0.86);
+    color: #f1f3f5;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 18px;
+    gap: 12px;
     z-index: 25;
-    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.6);
-    transition: opacity 0.25s ease, transform 0.25s ease;
+    backdrop-filter: blur(12px);
   }
 
-  .dial-card.hidden {
-    opacity: 0;
-    pointer-events: none;
-    transform: translateY(-8px) scale(0.97);
+  .scene-controls[hidden] {
+    display: none;
   }
 
-  .dial-ring-wrapper {
-    position: relative;
-    width: 164px;
-    height: 164px;
+  .scene-controls__main {
+    min-width: 0;
+  }
+
+  .scene-controls__heading,
+  .scene-controls__footer {
     display: flex;
+    justify-content: space-between;
     align-items: center;
-    justify-content: center;
-    cursor: grab;
-    user-select: none;
-    touch-action: none;
-  }
-  .dial-ring-wrapper:active {
-    cursor: grabbing;
+    gap: 12px;
   }
 
-  .dial-svg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    transform: rotate(-90deg);
-  }
-
-  .dial-center {
-    text-align: center;
-    pointer-events: none;
-  }
-
-  .dial-time {
-    font-size: 28px;
-    font-weight: 600;
-    letter-spacing: -0.5px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .dial-period {
+  .scene-controls__heading {
+    margin-bottom: 12px;
     font-size: 12px;
-    color: #94a3b8;
-    margin-top: 2px;
   }
 
-  .dial-footer {
-    margin-top: 14px;
+  .scene-controls__time {
+    font-variant-numeric: tabular-nums;
+    color: #cbd5e1;
+  }
+
+  .scene-controls__slider {
     width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
+    accent-color: #d5e7ee;
+    cursor: pointer;
   }
 
-  .dial-location {
-    font-size: 11px;
-    color: #e2e8f0;
-    display: flex;
-    align-items: center;
-    gap: 6px;
+  .scene-controls__footer {
+    margin-top: 6px;
+    color: #aab4be;
+    font-size: 10px;
   }
 
-  .weather-toggles {
-    display: flex;
-    gap: 6px;
-    width: 100%;
-  }
-
-  .pill-btn {
-    flex: 1;
-    padding: 6px 8px;
-    border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(255, 255, 255, 0.06);
+  .scene-controls__status {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
     color: #cbd5e1;
     font-size: 11px;
-    font-family: inherit;
-    cursor: pointer;
-    transition: all 0.15s ease;
-  }
-  .pill-btn:hover {
-    background: rgba(255, 255, 255, 0.15);
-    color: #fff;
-  }
-  .pill-btn.active {
-    background: rgba(96, 165, 250, 0.25);
-    border-color: #60a5fa;
-    color: #fff;
+    line-height: 1.5;
   }
 
-  /* Bottom-right Live Pill */
+  .scene-controls__status p + p {
+    margin-top: 3px;
+    color: #929eaa;
+  }
+
+  .scene-controls__pause {
+    min-height: 32px;
+    margin-top: 10px;
+    padding: 0 9px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: transparent;
+    color: #e2e8f0;
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .density-meter {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    color: #aab4be;
+    font-size: 9px;
+    writing-mode: vertical-rl;
+  }
+
+  .density-meter__track {
+    position: relative;
+    width: 8px;
+    height: 86px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: rgba(255, 255, 255, 0.08);
+    transform: rotate(180deg);
+  }
+
+  .density-meter__fill {
+    position: absolute;
+    inset: auto 0 0;
+    height: 0;
+    background: #d5e7ee;
+    transition: height 0.2s ease;
+  }
+
   .status-bar {
     position: absolute;
-    bottom: 18px;
-    right: 22px;
+    bottom: 14px;
+    right: 16px;
+    padding: 6px 9px;
+    background: rgba(10, 12, 16, 0.72);
+    color: rgba(255, 255, 255, 0.86);
     font-family: 'JetBrains Mono', monospace;
-    font-size: 11px;
-    letter-spacing: 0.8px;
-    color: rgba(255, 255, 255, 0.92);
-    background: rgba(12, 14, 18, 0.58);
-    backdrop-filter: blur(8px);
-    padding: 6px 13px;
-    border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    display: flex;
-    align-items: center;
-    gap: 8px;
+    font-size: 10px;
+    letter-spacing: 0.04em;
     z-index: 20;
   }
 
   .live-dot {
-    width: 7px;
-    height: 7px;
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 6px;
     border-radius: 50%;
-    background: #ef4444;
-    box-shadow: 0 0 8px #ef4444;
-    animation: blink 2.2s infinite;
-  }
-
-  @keyframes blink {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.35; }
+    background: #d5e7ee;
+    vertical-align: 1px;
   }
 
   @media (max-width: 640px) {
-    .hero-title {
-      left: 70px;
-      top: 22px;
+    .control-toggle {
+      top: 10px;
+      left: 10px;
     }
-    .dial-card {
-      width: 210px;
+
+    .scene-controls {
+      top: 54px;
+      left: 10px;
+      width: min(300px, calc(100vw - 20px));
+    }
+
+    .status-bar {
+      right: 10px;
+      bottom: 10px;
+      max-width: calc(100vw - 20px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
   }
 </style>
@@ -225,62 +230,69 @@
   <!-- Panoramic 21:9 Landscape Pixel Canvas (840x360 crisp pixel grid) -->
   <canvas id="tuguCanvas" width="840" height="360"></canvas>
 
-  <!-- Clock Toggle Button -->
   <button
-    class="dial-toggle"
-    id="toggleDialBtn"
+    class="control-toggle"
+    id="toggleControls"
     type="button"
-    title="Toggle time and weather controls"
-    aria-label="Toggle time and weather controls"
-    aria-controls="dialCard"
+    title="Show scene controls"
+    aria-label="Show scene controls"
+    aria-controls="sceneControls"
     aria-expanded="false"
   >
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-      <circle cx="12" cy="12" r="9"></circle>
-      <polyline points="12 7 12 12 15 15"></polyline>
+      <path d="M4 7h16M4 12h16M4 17h16"></path>
     </svg>
   </button>
 
-  <!-- Interactive 24h Dial Card -->
-  <div class="dial-card hidden" id="dialCard">
-    <div class="dial-ring-wrapper" id="dialWheel">
-      <svg class="dial-svg" viewBox="0 0 160 160">
-        <defs>
-          <linearGradient id="skyRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#0f172a" />
-            <stop offset="26%" stop-color="#f97316" />
-            <stop offset="50%" stop-color="#38bdf8" />
-            <stop offset="74%" stop-color="#ec4899" />
-            <stop offset="100%" stop-color="#090d16" />
-          </linearGradient>
-        </defs>
-        <circle cx="80" cy="80" r="66" fill="none" stroke="url(#skyRingGrad)" stroke-width="10" opacity="0.9" />
-        <circle cx="80" cy="80" r="56" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1" stroke-dasharray="2 12" />
-        <circle id="dialKnob" cx="146" cy="80" r="7" fill="#f97316" stroke="#ffffff" stroke-width="2.5" />
-      </svg>
-      <div class="dial-center">
-        <div class="dial-time" id="dialTimeText">17:45</div>
-        <div class="dial-period" id="dialPeriodText">Sunset</div>
+  <div class="scene-controls" id="sceneControls" hidden>
+    <div class="scene-controls__main">
+      <div class="scene-controls__heading">
+        <span>Yogyakarta</span>
+        <span class="scene-controls__time" id="sceneTime">--:-- WIB</span>
       </div>
+      <input
+        class="scene-controls__slider"
+        id="timeSlider"
+        type="range"
+        min="0"
+        max="1439"
+        step="15"
+        value="0"
+        aria-label="Adjust scene time"
+      >
+      <div class="scene-controls__footer">
+        <span>00:00</span>
+        <span>12:00</span>
+        <span>23:45</span>
+      </div>
+      <div class="scene-controls__status" aria-live="polite">
+        <p id="presenceStatus">Discord status: offline</p>
+        <p id="connectionStatus">Connection: connecting</p>
+        <p id="weatherStatus">Weather: loading</p>
+      </div>
+      <button class="scene-controls__pause" id="pauseScene" type="button">Pause animation</button>
+      <button class="scene-controls__pause" id="useCurrentTime" type="button">Use current time</button>
     </div>
-
-    <div class="dial-footer">
-      <div class="dial-location">
-        <span class="live-dot"></span>
-        <span>Now, in Yogyakarta</span>
+    <div class="density-meter" aria-label="Estimated scene density">
+      <span id="densityLabel">Low</span>
+      <div
+        class="density-meter__track"
+        id="densityTrack"
+        role="meter"
+        aria-label="Estimated people and traffic density"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+      >
+        <span class="density-meter__fill" id="densityFill"></span>
       </div>
-      <div class="weather-toggles">
-        <button class="pill-btn active" id="btnClear">Clear</button>
-        <button class="pill-btn" id="btnOvercast">Cloudy</button>
-        <button class="pill-btn" id="btnRain">Rain</button>
-      </div>
-      <button class="pill-btn" id="btnLive" style="width:100%;">Reset to Local Time</button>
+      <span>Est.</span>
     </div>
   </div>
 
   <div class="status-bar">
     <span class="live-dot"></span>
-    <span id="bottomStatus">TUGU JOGJA • 17:45 WIB</span>
+    <span id="bottomStatus">Yogyakarta · --:-- WIB</span>
   </div>
 </div>
 
@@ -292,19 +304,37 @@
   const CX = 420;          // Center X of Tugu Roundabout
   const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // Start at Golden Sunset (17.75) to showcase rich Jogja twilight colors immediately,
-  // or user can click "Reset to Local Time" / drag the dial
   const sceneState = {
-    hour: 17.75,
+    hour: 0,
     weather: "clear",
-    isManual: true
+    weatherDescription: "loading",
+    timeZone: "Asia/Jakarta",
+    isManual: false,
+    paused: false,
+    visible: false,
+    presence: {
+      status: "offline",
+      connection: "connecting",
+      activity: null
+    }
   };
+
+  function getCurrentHour() {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: sceneState.timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23"
+    }).formatToParts(new Date());
+    const hour = Number(parts.find((part) => part.type === "hour")?.value || "0");
+    const minute = Number(parts.find((part) => part.type === "minute")?.value || "0");
+    return hour + minute / 60;
+  }
 
   function syncSystemClock() {
     if (sceneState.isManual) return;
-    const now = new Date();
-    sceneState.hour = now.getHours() + now.getMinutes() / 60;
-    updateDialUI();
+    sceneState.hour = getCurrentHour();
+    updateSceneUI();
   }
 
   // Pixel-art drawing helpers
@@ -1328,101 +1358,199 @@
     drawAtmosphere(pal);
   }
 
-  function renderLoop() {
-    renderScene();
-    if (!prefersReducedMotion) requestAnimationFrame(renderLoop);
-  }
-
-  // ==========================================
-  // INTERACTIVE CIRCULAR 24H DIAL
-  // ==========================================
-  const dialWheel = document.getElementById("dialWheel");
-  const dialKnob = document.getElementById("dialKnob");
-  const dialTimeText = document.getElementById("dialTimeText");
-  const dialPeriodText = document.getElementById("dialPeriodText");
+  let animationFrame = 0;
+  let clockInterval = 0;
+  let weatherInterval = 0;
   const bottomStatus = document.getElementById("bottomStatus");
+  const sceneTime = document.getElementById("sceneTime");
+  const timeSlider = document.getElementById("timeSlider");
+  const densityFill = document.getElementById("densityFill");
+  const densityTrack = document.getElementById("densityTrack");
+  const densityLabel = document.getElementById("densityLabel");
+  const presenceStatus = document.getElementById("presenceStatus");
+  const connectionStatus = document.getElementById("connectionStatus");
+  const weatherStatus = document.getElementById("weatherStatus");
+  const pauseButton = document.getElementById("pauseScene");
+  const useCurrentTimeButton = document.getElementById("useCurrentTime");
 
-  function updateDialUI() {
-    const h = sceneState.hour;
-    const hrs = Math.floor(h) % 24;
-    const mins = Math.floor((h - Math.floor(h)) * 60);
-    const timeStr = `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
-    const activity = getHourlyActivity(h, sceneState.weather);
-
-    let period = "Midday";
-    if (h >= 5 && h < 8) period = "Sunrise";
-    else if (h >= 8 && h < 11.5) period = "Morning";
-    else if (h >= 11.5 && h < 16.4) period = "Midday";
-    else if (h >= 16.4 && h < 18.8) period = "Sunset";
-    else period = "Night";
-
-    dialTimeText.textContent = timeStr;
-    dialPeriodText.textContent = period;
-    bottomStatus.textContent = `TUGU JOGJA • ${timeStr} WIB • ${activity.crowdTag}`;
-
-    const angle = (h / 24) * Math.PI * 2;
-    const cx = 80 + 66 * Math.cos(angle);
-    const cy = 80 + 66 * Math.sin(angle);
-    dialKnob.setAttribute("cx", cx);
-    dialKnob.setAttribute("cy", cy);
-    if (prefersReducedMotion) renderScene();
+  function getTimeText() {
+    const hour = Math.floor(sceneState.hour) % 24;
+    const minute = Math.floor((sceneState.hour % 1) * 60);
+    return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
   }
 
-  function handleDialDrag(clientX, clientY) {
-    const rect = dialWheel.getBoundingClientRect();
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
-    let angle = Math.atan2(clientY - centerY, clientX - centerX) + Math.PI / 2;
-    if (angle < 0) angle += Math.PI * 2;
+  function updateSceneUI() {
+    const time = getTimeText();
+    const activity = getHourlyActivity(sceneState.hour, sceneState.weather);
+    const density = Math.min(
+      100,
+      Math.round(
+        ((activity.trafficCount + activity.pedestrianCount) / 28) * 100
+      )
+    );
+    const densityName = density < 35 ? "Low" : density < 68 ? "Moderate" : "Busy";
+    const statusNames = {
+      online: "Online",
+      idle: "Idle",
+      dnd: "Do Not Disturb",
+      offline: "Offline"
+    };
+    const connectionNames = {
+      live: "connected",
+      stale: "temporarily unavailable · last known data",
+      unavailable: "unavailable",
+      connecting: "connecting"
+    };
 
+    sceneTime.textContent = `${time} WIB`;
+    timeSlider.value = String(Math.round(sceneState.hour * 60 / 15) * 15 % 1440);
+    bottomStatus.textContent = `Yogyakarta · ${time} WIB`;
+    densityFill.style.height = `${density}%`;
+    densityTrack.setAttribute("aria-valuenow", String(density));
+    densityLabel.textContent = densityName;
+    presenceStatus.textContent = `Discord: ${
+      statusNames[sceneState.presence.status] || "Offline"
+    }${sceneState.presence.activity ? ` · ${sceneState.presence.activity}` : ""}`;
+    connectionStatus.textContent = `Connection: ${
+      connectionNames[sceneState.presence.connection] || "unavailable"
+    }`;
+    weatherStatus.textContent = `Weather: ${sceneState.weatherDescription}`;
+  }
+
+  function updateAnimation() {
+    if (animationFrame) {
+      cancelAnimationFrame(animationFrame);
+      animationFrame = 0;
+    }
+
+    if (!sceneState.visible) return;
+    if (sceneState.paused || prefersReducedMotion) {
+      renderScene();
+      return;
+    }
+
+    animationFrame = requestAnimationFrame(renderAnimatedFrame);
+  }
+
+  function renderAnimatedFrame() {
+    animationFrame = 0;
+    if (!sceneState.visible || sceneState.paused) return;
+    renderScene();
+    if (!prefersReducedMotion) {
+      animationFrame = requestAnimationFrame(renderAnimatedFrame);
+    }
+  }
+
+  function weatherTypeFromCode(code) {
+    if (code === 0) return "clear";
+    if (code >= 51 && code <= 67) return "rain";
+    if (code >= 80 && code <= 82) return "rain";
+    if (code >= 95 && code <= 99) return "rain";
+    return "cloudy";
+  }
+
+  async function syncWeather() {
+    try {
+      const response = await fetch("/api/weather", { cache: "no-store" });
+      if (!response.ok) throw new Error(`Weather request failed: ${response.status}`);
+      const data = await response.json();
+
+      if (typeof data.weatherCode !== "number") {
+        throw new Error("Weather response is missing its weather code");
+      }
+
+      if (typeof data.timezone === "string") {
+        new Intl.DateTimeFormat("en", { timeZone: data.timezone });
+        sceneState.timeZone = data.timezone;
+      }
+
+      sceneState.weather = weatherTypeFromCode(data.weatherCode);
+      sceneState.weatherDescription =
+        typeof data.weatherDescription === "string"
+          ? data.weatherDescription
+          : "unavailable";
+      if (!sceneState.isManual) syncSystemClock();
+      updateSceneUI();
+      updateAnimation();
+    } catch (error) {
+      console.error("Could not update scene weather", error);
+      sceneState.weatherDescription = "unavailable";
+      updateSceneUI();
+    }
+  }
+
+  function setSceneVisibility(visible) {
+    sceneState.visible = visible;
+    if (visible) {
+      syncSystemClock();
+      syncWeather();
+      if (!clockInterval) clockInterval = window.setInterval(syncSystemClock, 30000);
+      if (!weatherInterval) {
+        weatherInterval = window.setInterval(syncWeather, 10 * 60 * 1000);
+      }
+    } else {
+      window.clearInterval(clockInterval);
+      window.clearInterval(weatherInterval);
+      clockInterval = 0;
+      weatherInterval = 0;
+    }
+    updateAnimation();
+  }
+
+  document.getElementById("toggleControls").addEventListener("click", (event) => {
+    const button = event.currentTarget;
+    const isExpanded = button.getAttribute("aria-expanded") === "true";
+    const controls = document.getElementById("sceneControls");
+    controls.hidden = isExpanded;
+    button.setAttribute("aria-expanded", String(!isExpanded));
+    button.setAttribute("aria-label", isExpanded ? "Show scene controls" : "Hide scene controls");
+    button.setAttribute("title", isExpanded ? "Show scene controls" : "Hide scene controls");
+  });
+
+  timeSlider.addEventListener("input", () => {
     sceneState.isManual = true;
-    sceneState.hour = (angle / (Math.PI * 2)) * 24;
-    updateDialUI();
-  }
-
-  let isDragging = false;
-  dialWheel.addEventListener("pointerdown", (e) => {
-    isDragging = true;
-    dialWheel.setPointerCapture(e.pointerId);
-    handleDialDrag(e.clientX, e.clientY);
-  });
-  dialWheel.addEventListener("pointermove", (e) => {
-    if (isDragging) handleDialDrag(e.clientX, e.clientY);
-  });
-  dialWheel.addEventListener("pointerup", () => {
-    isDragging = false;
+    sceneState.hour = Number(timeSlider.value) / 60;
+    updateSceneUI();
+    updateAnimation();
   });
 
-  const weatherBtns = {
-    clear: document.getElementById("btnClear"),
-    cloudy: document.getElementById("btnOvercast"),
-    rain: document.getElementById("btnRain")
-  };
-
-  Object.entries(weatherBtns).forEach(([mode, btn]) => {
-    btn.addEventListener("click", () => {
-      sceneState.weather = mode;
-      Object.values(weatherBtns).forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      updateDialUI();
-    });
+  pauseButton.addEventListener("click", () => {
+    sceneState.paused = !sceneState.paused;
+    pauseButton.textContent = sceneState.paused ? "Resume animation" : "Pause animation";
+    updateAnimation();
   });
 
-  document.getElementById("btnLive").addEventListener("click", () => {
+  useCurrentTimeButton.addEventListener("click", () => {
     sceneState.isManual = false;
     syncSystemClock();
+    updateAnimation();
   });
 
-  const dialToggleBtn = document.getElementById("toggleDialBtn");
-  const dialCard = document.getElementById("dialCard");
-  dialToggleBtn.addEventListener("click", () => {
-    const isHidden = dialCard.classList.toggle("hidden");
-    dialToggleBtn.setAttribute("aria-expanded", String(!isHidden));
+  window.addEventListener("message", (event) => {
+    if (
+      event.origin !== window.location.origin ||
+      event.source !== window.parent ||
+      event.data?.type !== "tugu-scene-state"
+    ) {
+      return;
+    }
+
+    const incoming = event.data.presence;
+    if (incoming && typeof incoming === "object") {
+      sceneState.presence = {
+        status: typeof incoming.status === "string" ? incoming.status : "offline",
+        connection: typeof incoming.connection === "string" ? incoming.connection : "unavailable",
+        activity: typeof incoming.activity === "string" ? incoming.activity : null
+      };
+    }
+    updateSceneUI();
+    if (typeof event.data.visible === "boolean" && event.data.visible !== sceneState.visible) {
+      setSceneVisibility(event.data.visible);
+    }
   });
 
-  updateDialUI();
-  if (!prefersReducedMotion) setInterval(syncSystemClock, 30000);
-  renderLoop();
+  syncSystemClock();
+  updateSceneUI();
 </script>
 </body>
 </html>

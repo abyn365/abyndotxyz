@@ -139,10 +139,10 @@ export const getAwakeStatusText = (
   isDiscordActive: boolean,
   discordActivityDescription?: string | null
 ) => {
-  if (isDiscordActive && !isNormallyAwake(hourDecimal)) {
+  if (isDiscordActive) {
     return discordActivityDescription
-      ? `I'm ${discordActivityDescription}, so I should be awake.`
-      : "I'm doing something on Discord, so I should be awake.";
+      ? `I'm on Discord, ${discordActivityDescription}.`
+      : "I'm doing something on Discord.";
   }
   return shouldShowAwakeStatus(hourDecimal, isDiscordActive)
     ? "I'm probably awake right now."

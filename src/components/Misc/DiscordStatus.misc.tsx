@@ -72,8 +72,8 @@ const toStatusData = (presence: LanyardPresence): StatusData => {
     : [];
   const activityCandidates = activities.filter(
     (activity) =>
-      [0, 2, 3].includes(activity.type ?? -1) &&
-      activity.name !== "Spotify" &&
+      activity.type !== 4 &&
+      activity.name?.toLowerCase() !== "spotify" &&
       !isPreMiDText(activity.name)
   );
   const activity =
@@ -92,7 +92,7 @@ const toStatusData = (presence: LanyardPresence): StatusData => {
           candidate.type !== 4 &&
           typeof candidate.name === "string" &&
           candidate.name.trim().length > 0 &&
-          candidate.name !== "Spotify" &&
+          candidate.name.toLowerCase() !== "spotify" &&
           !isPreMiDText(candidate.name)
       )
       .map((candidate) => ({
@@ -235,6 +235,8 @@ const stringFromType = (type?: number) => {
       return "Listening to";
     case 3:
       return "Watching";
+    case 5:
+      return "Competing in";
     case 4:
       return "Custom status";
     default:

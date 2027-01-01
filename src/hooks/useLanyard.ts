@@ -3,6 +3,7 @@ import { DISCORD_ID } from "../lib/discord";
 import { LanyardPresence } from "../@types/discord-status.type";
 
 const LANYARD_SOCKET = "wss://api.lanyard.rest/socket";
+const STALE_PRESENCE_TTL_MS = 2 * 60 * 1000;
 
 export function useLanyard(userId: string = DISCORD_ID) {
   const [presence, setPresence] = useState<LanyardPresence | null>(null);
@@ -22,6 +23,7 @@ export function useLanyard(userId: string = DISCORD_ID) {
     let disposed = false;
     let pollInFlight = false;
     let hasSuccessfulPresence = false;
+    let lastSuccessfulAt = 0;
 
     const applyPresence = (
       data: LanyardPresence,
@@ -30,8 +32,9 @@ export function useLanyard(userId: string = DISCORD_ID) {
       if (!data || typeof data.discord_status !== "string") return false;
 
       hasSuccessfulPresence = true;
+      lastSuccessfulAt = Date.now();
       setPresence(data);
-      setLastUpdatedAt(Date.now());
+      setLastUpdatedAt(lastSuccessfulAt);
       setPresenceState("live");
       setLoading(false);
 
@@ -62,7 +65,15 @@ export function useLanyard(userId: string = DISCORD_ID) {
         }
       } catch (error) {
         console.error("Failed to fetch activity data:", error);
-        setPresenceState(hasSuccessfulPresence ? "stale" : "unavailable");
+        const stillRecent =
+          hasSuccessfulPresence &&
+          Date.now() - lastSuccessfulAt < STALE_PRESENCE_TTL_MS;
+        if (stillRecent) {
+          setPresenceState("stale");
+        } else {
+          setPresence(null);
+          setPresenceState("unavailable");
+        }
         setLoading(false);
       } finally {
         pollInFlight = false;
@@ -70,7 +81,10 @@ export function useLanyard(userId: string = DISCORD_ID) {
     };
 
     const startPolling = () => {
-      setPresenceState(hasSuccessfulPresence ? "live" : "connecting");
+      const stillRecent =
+        hasSuccessfulPresence &&
+        Date.now() - lastSuccessfulAt < STALE_PRESENCE_TTL_MS;
+      setPresenceState(stillRecent ? "stale" : "connecting");
       if (fallbackPoll) return;
 
       void fetchStatus();

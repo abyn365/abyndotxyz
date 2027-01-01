@@ -29,6 +29,9 @@ describe("PanelWindowControls", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Minimize Live pixel scene" })
     );
-    expect(screen.queryByTitle("Live pixel-art scene")).toBeNull();
+    expect(screen.getByTitle("Live pixel-art scene")).toBeTruthy();
+    expect(
+      screen.getByTitle("Live pixel-art scene").parentElement?.hidden
+    ).toBe(true);
   });
 });

@@ -6,6 +6,7 @@ type PanelWindowControlsProps = {
   label: string;
   children: ReactNode;
   className?: string;
+  onExpandedChange?: (expanded: boolean) => void;
 };
 
 export default function PanelWindowControls({
@@ -13,9 +14,18 @@ export default function PanelWindowControls({
   label,
   children,
   className = "",
+  onExpandedChange,
 }: PanelWindowControlsProps) {
   const [expanded, setExpanded] = useState(false);
+  const [hasOpened, setHasOpened] = useState(false);
   const contentId = `${panelId}-content`;
+
+  const toggleExpanded = () => {
+    const nextExpanded = !expanded;
+    setExpanded(nextExpanded);
+    if (nextExpanded) setHasOpened(true);
+    onExpandedChange?.(nextExpanded);
+  };
 
   return (
     <div
@@ -26,7 +36,7 @@ export default function PanelWindowControls({
         <button
           type="button"
           className="panel-window__toggle"
-          onClick={() => setExpanded((value) => !value)}
+          onClick={toggleExpanded}
           aria-label={`${expanded ? "Minimize" : "Maximize"} ${label}`}
           aria-expanded={expanded}
           aria-controls={contentId}
@@ -40,7 +50,7 @@ export default function PanelWindowControls({
         </button>
       </div>
       <div id={contentId} className="panel-window__content" hidden={!expanded}>
-        {expanded ? children : null}
+        {hasOpened ? children : null}
       </div>
     </div>
   );

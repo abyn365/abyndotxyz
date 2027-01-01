@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Script from "next/script";
 import Link from "next/link";
 import type { GetServerSideProps } from "next";
@@ -216,6 +216,8 @@ export default function Home({ photos }: { photos: Photo[] }) {
   const profileError = Boolean(profileRequestError);
   const profileLoading = !profileData && !profileError;
   const prefersReducedMotion = useReducedMotion();
+  const sceneFrameRef = useRef<HTMLIFrameElement>(null);
+  const [sceneExpanded, setSceneExpanded] = useState(false);
   const [badges, setBadges] = useState<any[]>([]);
 
   // Fetch web badges on mount
@@ -746,16 +748,35 @@ export default function Home({ photos }: { photos: Photo[] }) {
       ? STATUS_COLORS[currentStatus]
       : "bg-neutral-500";
   const presenceLabel =
-    presenceState === "unavailable"
-      ? "unavailable"
-      : presenceState === "stale"
-        ? `stale · last known ${currentStatus ? STATUS_TEXT[currentStatus] : "status"}`
-        : currentStatus
-          ? STATUS_TEXT[currentStatus]
-          : "checking";
+    currentStatus ? STATUS_TEXT[currentStatus] : "unknown";
   const currentDiscordActivity =
-    presenceState === "live" &&
-    hasActiveDiscordActivity(presence);
+    presenceState === "live" && hasActiveDiscordActivity(presence);
+  const sceneActivityDescription = currentDiscordActivity
+    ? describeDiscordActivity(presence)
+    : null;
+  const syncSceneState = useCallback(() => {
+    sceneFrameRef.current?.contentWindow?.postMessage(
+      {
+        type: "tugu-scene-state",
+        presence: {
+          status: currentStatus || "offline",
+          connection: presenceState,
+          activity: sceneActivityDescription,
+        },
+        visible: sceneExpanded,
+      },
+      window.location.origin
+    );
+  }, [
+    currentStatus,
+    presenceState,
+    sceneActivityDescription,
+    sceneExpanded,
+  ]);
+
+  useEffect(() => {
+    syncSceneState();
+  }, [syncSceneState]);
 
   // Custom Discord Banner Status evaluation (Type 4: Custom Status)
   const customStatus = presence?.activities?.find((act) => act.type === 4);
@@ -862,14 +883,17 @@ export default function Home({ photos }: { photos: Photo[] }) {
             panelId="home-pixel-scene"
             label="Live pixel scene"
             className="home-scene-panel"
+            onExpandedChange={setSceneExpanded}
           >
             <iframe
+              ref={sceneFrameRef}
               src="/tugu-yogyakarta.html"
               title="Live pixel-art scene of Yogyakarta"
               width="1600"
               height="680"
               className="home-scene-frame"
               loading="lazy"
+              onLoad={syncSceneState}
             />
           </PanelWindowControls>
         </section>

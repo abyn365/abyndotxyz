@@ -134,6 +134,51 @@ describe("useLanyard", () => {
     );
   });
 
+  it("clears the last known presence after repeated failures exceed its stale lifetime", async () => {
+    let pollCallback: (() => void) | null = null;
+    const firstUpdate = originalDateNow();
+    globalThis.setInterval = ((handler, timeout, ...args) => {
+      if (timeout === 30000) {
+        pollCallback = handler as () => void;
+        return originalSetInterval(() => {}, 30000);
+      }
+      return originalSetInterval(handler, timeout, ...args);
+    }) as typeof setInterval;
+    globalThis.fetch = (async () =>
+      ({
+        ok: false,
+        json: async () => ({ success: false }),
+      }) as Response) as unknown as typeof fetch;
+    console.error = () => {};
+    Date.now = () => firstUpdate;
+
+    const { result } = renderHook(() => useLanyard("test-user"));
+    act(() => {
+      sockets[0].sendMessage({
+        op: 0,
+        t: "INIT_STATE",
+        d: {
+          discord_status: "online",
+          activities: [{ name: "Minecraft", type: 0 }],
+          spotify: null,
+        },
+      });
+      sockets[0].closeConnection();
+    });
+
+    await waitFor(() => expect(result.current.presenceState).toBe("stale"));
+    expect(result.current.presence?.discord_status).toBe("online");
+
+    await act(async () => {
+      Date.now = () => firstUpdate + 2 * 60 * 1000 + 1;
+      pollCallback?.();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(result.current.presenceState).toBe("unavailable");
+    expect(result.current.presence).toBeNull();
+  });
+
   it("does not start another REST request while a fallback poll is pending", async () => {
     let pollCallback: (() => void) | null = null;
     let resolveFetch!: (response: Response) => void;

@@ -77,9 +77,9 @@ export const buildSpotifyTrackUrl = (trackId?: string | null) => {
 export const getPrimaryActivity = (activities: LanyardActivity[] = []): LanyardActivity | null => {
   const candidates = activities.filter(
     (activity) =>
-      activity.type !== undefined &&
-      [0, 2, 3].includes(activity.type) &&
-      activity.name !== "Spotify" &&
+      activity.type !== 4 &&
+      typeof activity.name === "string" &&
+      activity.name.toLowerCase() !== "spotify" &&
       !isPreMiDText(activity.name)
   );
 
@@ -103,47 +103,84 @@ export const hasActiveDiscordActivity = (
         (activity) =>
           activity.type !== 4 &&
           typeof activity.name === "string" &&
-          activity.name.trim().length > 0
+          activity.name.trim().length > 0 &&
+          !isPreMiDText(activity.name)
       )
   );
 
 export const describeDiscordActivity = (
   presence?: Pick<LanyardPresence, "activities" | "spotify"> | null
 ): string | null => {
-  const song =
+  const descriptions: string[] = [];
+  const addDescription = (description: string) => {
+    if (
+      !descriptions.some(
+        (item) => item.toLowerCase() === description.toLowerCase()
+      )
+    ) {
+      descriptions.push(description);
+    }
+  };
+  const spotifyDescription = () => {
+    const song =
       typeof presence?.spotify?.song === "string"
         ? presence.spotify.song.trim()
         : "";
-  if (presence?.spotify) {
-      return `listening to ${song || "music"}`;
-  }
+    return `listening to ${song || "music"}`;
+  };
+  let describedSpotify = false;
 
-  const activity = presence?.activities?.find(
-      (candidate) =>
-        candidate.type !== 4 &&
-        typeof candidate.name === "string" &&
-        candidate.name.trim().length > 0 &&
-        !isPreMiDText(candidate.name)
-  );
-  if (!activity) return null;
+  for (const activity of presence?.activities ?? []) {
+    if (
+      activity.type === 4 ||
+      typeof activity.name !== "string" ||
+      !activity.name.trim() ||
+      isPreMiDText(activity.name)
+    ) {
+      continue;
+    }
 
-  const name = activity.name.trim();
-  const details =
+    const name = activity.name.trim();
+    if (name.toLowerCase() === "spotify") {
+      addDescription(
+        presence?.spotify ? spotifyDescription() : "listening to Spotify"
+      );
+      describedSpotify = true;
+      continue;
+    }
+
+    const details =
       typeof activity.details === "string" ? activity.details.trim() : "";
-  if (/\b(reading|books?|kindle|goodreads)\b/i.test(
+    const reading = /\b(reading|books?|kindle|goodreads)\b/i.test(
       `${name} ${details}`
-  )) {
-      return details ? `reading ${details}` : `reading on ${name}`;
+    );
+    const target =
+      (activity.type === 2 || activity.type === 3) && details
+        ? details
+        : name;
+    const action = reading
+      ? "reading"
+      : {
+          0: "playing",
+          1: "streaming",
+          2: "listening to",
+          3: "watching",
+          5: "competing in",
+        }[activity.type ?? -1] || "using";
+    const description = reading
+      ? details
+        ? `reading ${details}`
+        : `reading on ${name}`
+      : `${action} ${target}`;
+
+    addDescription(description);
   }
 
-  const action = {
-      0: "playing",
-      1: "streaming",
-      2: "listening to",
-      3: "watching",
-      5: "competing in",
-  }[activity.type ?? -1] || "using";
-  return `${action} ${name}`;
+  if (presence?.spotify && !describedSpotify) {
+    addDescription(spotifyDescription());
+  }
+
+  return descriptions.length ? descriptions.join(" and ") : null;
 };
 
 export const transformPresence = (presence: LanyardPresence): StatusData => {
@@ -152,7 +189,7 @@ export const transformPresence = (presence: LanyardPresence): StatusData => {
       candidate.type !== 4 &&
       typeof candidate.name === "string" &&
       candidate.name.trim().length > 0 &&
-      candidate.name !== "Spotify" &&
+      candidate.name.toLowerCase() !== "spotify" &&
       !isPreMiDText(candidate.name)
   );
   const activities = activityCandidates.map((activity) => ({
