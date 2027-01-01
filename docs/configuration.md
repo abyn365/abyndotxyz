@@ -8,7 +8,7 @@ The project reads secrets from `process.env`. Use Bun and Node.js 22.17 or newer
 
 | Name                             | Where it is used | Setup                                                                                                                                    |
 | -------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Browser build and Worker variable | Required. Create a Turnstile widget for the site. Setup reads the public site key from the shell or local env files, or prompts, saves it to `.env.local`, and synchronizes it to `wrangler.toml` `[vars]`. |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Browser build and Worker variable | Required. Public site key for the Turnstile widget. Setup reads it from the shell or local env files, or prompts, saves it to `.env.local`, and synchronizes it to `cloudflare.config.ts` for `cf deploy`. It prompts again if the value matches `TURNSTILE_SECRET_KEY`. |
 | `TURNSTILE_SECRET_KEY`           | Worker secret    | Required. Setup uses the shell or local env file value, or securely prompts if the Worker and local environment do not already have it. |
 | `ADMIN_USERNAME`                 | Worker secret    | Required. Enter the admin username when the Worker does not already have it. |
 | `ADMIN_PASSWORD_HASH`            | Worker secret    | Required. Setup asks for a password only when this secret is missing, then hashes it locally with PBKDF2-SHA-256 (100,000 iterations). Use `ROTATE_ADMIN_PASSWORD=1 bun run deploy:setup` to replace it. |

@@ -31,7 +31,7 @@ bunx wrangler d1 list
 bunx wrangler r2 bucket list
 ```
 
-Create a Turnstile widget in Cloudflare's dashboard. Add `localhost` to its allowed hostnames if you also want to test it locally. Keep the secret key private.
+Create a Turnstile widget in Cloudflare's dashboard. Add `localhost` to its allowed hostnames if you also want to test it locally. The site key is public and intended for browser use; keep the distinct secret key private.
 
 ## Run setup and deploy
 
@@ -46,12 +46,12 @@ The command:
 1. Shows any uncommitted changes and asks whether to deploy the entire worktree.
 2. Lists the Cloudflare account's D1/R2 resources so you can confirm they match `wrangler.toml`.
 3. Checks which Worker secrets already exist. Existing required and optional secrets are kept, because Wrangler cannot read their values back.
-4. Reuses `NEXT_PUBLIC_TURNSTILE_SITE_KEY` from the shell, `.env.local`, or `.env`. If it is not set, setup asks once and saves it to the ignored `.env.local` file for the SvelteKit build. It also adds or updates the public key in `wrangler.toml` `[vars]` so the Worker runtime displays and uses it.
+4. Reuses `NEXT_PUBLIC_TURNSTILE_SITE_KEY` from the shell, `.env.local`, or `.env`. If it is missing or matches `TURNSTILE_SECRET_KEY`, setup asks for the distinct public site key and saves it to the ignored `.env.local` file. It adds or updates the key in `cloudflare.config.ts` (used by `cf deploy`), then checks active upstream Worker versions for the configured value.
 5. Prompts only for missing required Worker secrets. For Turnstile, it first checks the shell, `.env.local`, and `.env`, then uses a hidden prompt if no value is set. The secret is sent to the Worker but is not written to a local file. It hashes a newly entered admin password locally with the project's PBKDF2-SHA-256 format (100,000 iterations).
 6. Runs lint, type-checking, tests, and the Cloudflare build.
 7. Requires applying pending remote D1 migrations before deployment. Declining cancels the deployment.
 8. Deploys, sets newly supplied required Worker secrets, then offers optional integrations that are not already configured.
-9. For each selected optional integration, reuses a matching shell or local environment value when available. Otherwise setup asks for a value, keeps it private while entering it, and stores it with Wrangler.
+9. Verifies that every active Worker version has the expected Turnstile site-key variable after deployment. For each selected optional integration, setup reuses a matching shell or local environment value when available. Otherwise it asks for a value, keeps it private while entering it, and stores it with Wrangler.
 
 On later updates, run `bun run deploy:setup:cloudflare` again. To replace the existing admin password, opt in explicitly:
 

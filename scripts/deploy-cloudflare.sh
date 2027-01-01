@@ -42,9 +42,70 @@ worker_has_secret() {
   return 1
 }
 
+inspect_worker_site_key() {
+  local status_json active_versions version_id version_json binding_status result="matches" saw_active=0
+
+  if ! status_json="$(bunx wrangler deployments status --json)"; then
+    return 2
+  fi
+  if ! active_versions="$(
+    printf '%s' "$status_json" |
+      bun -e '
+        const status = JSON.parse(await Bun.stdin.text());
+        if (!Array.isArray(status.versions)) throw new Error("Worker deployment status has no versions list.");
+        for (const version of status.versions) {
+          if (typeof version.version_id !== "string" || typeof version.percentage !== "number") {
+            throw new Error("Worker deployment status contains an invalid version.");
+          }
+          if (version.percentage > 0) console.log(version.version_id);
+        }
+      '
+  )"; then
+    return 2
+  fi
+  [[ -n "$active_versions" ]] || { printf 'no_active_deployment\n'; return 0; }
+
+  while IFS= read -r version_id; do
+    [[ -n "$version_id" ]] || continue
+    saw_active=1
+    if ! version_json="$(bunx wrangler versions view "$version_id" --json)"; then
+      return 2
+    fi
+    if ! binding_status="$(
+      printf '%s' "$version_json" |
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY="$NEXT_PUBLIC_TURNSTILE_SITE_KEY" bun -e '
+          const version = JSON.parse(await Bun.stdin.text());
+          const binding = version.resources?.bindings?.find(({ name }) => name === "NEXT_PUBLIC_TURNSTILE_SITE_KEY");
+          if (!binding) console.log("missing");
+          else if (binding.type !== "plain_text") console.log("wrong_type");
+          else if (typeof binding.text !== "string" || binding.text.length === 0) console.log("empty");
+          else console.log(binding.text === process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ? "matches" : "different");
+        '
+    )"; then
+      return 2
+    fi
+    if [[ "$binding_status" != "matches" ]]; then
+      result="$binding_status"
+    fi
+  done <<< "$active_versions"
+
+  [[ "$saw_active" == "1" ]] || { printf 'no_active_deployment\n'; return 0; }
+  printf '%s\n' "$result"
+}
+
 queue_secret() {
   pending_secret_names+=("$1")
   pending_secret_values["$1"]="$2"
+}
+
+save_public_site_key() {
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY="$NEXT_PUBLIC_TURNSTILE_SITE_KEY" bun -e '
+    const path = ".env.local";
+    const current = await Bun.file(path).text().catch(() => "");
+    const lines = current.split(/\r?\n/).filter((line) => !line.startsWith("NEXT_PUBLIC_TURNSTILE_SITE_KEY="));
+    lines.push(`NEXT_PUBLIC_TURNSTILE_SITE_KEY=${JSON.stringify(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)}`);
+    await Bun.write(path, `${lines.filter(Boolean).join("\n")}\n`);
+  '
 }
 
 trap 'unset ADMIN_PASSWORD ADMIN_PASSWORD_CONFIRM ADMIN_PASSWORD_HASH TURNSTILE_SECRET_KEY; unset pending_secret_values' EXIT
@@ -70,7 +131,9 @@ if ! confirm "Are these resources in the account that owns diri.pp.ua, the confi
 fi
 
 echo "Checking which Worker secrets are already configured..."
+worker_exists=0
 if secret_list_output="$(bunx wrangler secret list --format=json 2>&1)"; then
+  worker_exists=1
   if ! secret_names="$(
     printf '%s' "$secret_list_output" |
       bun -e '
@@ -111,45 +174,76 @@ if [[ -z "${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}" ]]; then
     echo "The Turnstile site key is required." >&2
     exit 1
   fi
-  NEXT_PUBLIC_TURNSTILE_SITE_KEY="$NEXT_PUBLIC_TURNSTILE_SITE_KEY" bun -e '
-    const path = ".env.local";
-    const current = await Bun.file(path).text().catch(() => "");
-    const lines = current.split(/\r?\n/).filter((line) => !line.startsWith("NEXT_PUBLIC_TURNSTILE_SITE_KEY="));
-    lines.push(`NEXT_PUBLIC_TURNSTILE_SITE_KEY=${JSON.stringify(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)}`);
-    await Bun.write(path, `${lines.filter(Boolean).join("\n")}\n`);
-  '
+  save_public_site_key
 else
   echo "Using the existing Turnstile public site key from the environment or local env file."
 fi
+
+site_key_secret_candidate="${TURNSTILE_SECRET_KEY:-}"
+if [[ -z "$site_key_secret_candidate" ]]; then
+  for env_file in .env.local .env; do
+    if [[ -f "$env_file" ]]; then
+      site_key_secret_candidate="$(
+        unset TURNSTILE_SECRET_KEY
+        bun --env-file="$env_file" -e 'process.stdout.write(process.env.TURNSTILE_SECRET_KEY ?? "")'
+      )"
+      [[ -n "$site_key_secret_candidate" ]] && break
+    fi
+  done
+fi
+if [[ -n "$site_key_secret_candidate" && "$NEXT_PUBLIC_TURNSTILE_SITE_KEY" == "$site_key_secret_candidate" ]]; then
+  echo "The configured public site key matches TURNSTILE_SECRET_KEY, so it is not safe to publish. Enter the distinct site key from the Turnstile widget."
+  read -r -p "Turnstile public site key: " NEXT_PUBLIC_TURNSTILE_SITE_KEY
+  if [[ -z "$NEXT_PUBLIC_TURNSTILE_SITE_KEY" || "$NEXT_PUBLIC_TURNSTILE_SITE_KEY" == "$site_key_secret_candidate" ]]; then
+    unset site_key_secret_candidate
+    echo "A distinct public site key is required; no deployment was started." >&2
+    exit 1
+  fi
+  save_public_site_key
+fi
+unset site_key_secret_candidate
+
 NEXT_PUBLIC_TURNSTILE_SITE_KEY="$NEXT_PUBLIC_TURNSTILE_SITE_KEY" bun -e '
-  const path = "wrangler.toml";
+  const path = "cloudflare.config.ts";
   const contents = await Bun.file(path).text();
   const lines = contents.split(/\r?\n/);
-  const varsStart = lines.findIndex((line) => line.trim() === "[vars]");
-  if (varsStart < 0) throw new Error("wrangler.toml is missing its [vars] table.");
-  let varsEnd = lines.findIndex((line, index) => index > varsStart && /^\s*\[/.test(line));
-  if (varsEnd < 0) varsEnd = lines.length;
-  const variableLine = `NEXT_PUBLIC_TURNSTILE_SITE_KEY = ${JSON.stringify(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)}`;
-  let entryIndex = -1;
-  for (let index = varsStart + 1; index < varsEnd; index += 1) {
-    if (/^\s*NEXT_PUBLIC_TURNSTILE_SITE_KEY\s*=/.test(lines[index])) {
-      if (entryIndex >= 0) throw new Error("wrangler.toml has duplicate NEXT_PUBLIC_TURNSTILE_SITE_KEY entries.");
-      entryIndex = index;
-    }
+  const entryIndexes = lines.flatMap((line, index) =>
+    /^\s*NEXT_PUBLIC_TURNSTILE_SITE_KEY:\s*\{/.test(line) ? [index] : []
+  );
+  if (entryIndexes.length !== 1) {
+    throw new Error("cloudflare.config.ts must have exactly one NEXT_PUBLIC_TURNSTILE_SITE_KEY entry.");
   }
-  if (entryIndex < 0) {
-    lines.splice(varsStart + 1, 0, variableLine);
-    await Bun.write(path, `${lines.join("\n").replace(/\n+$/, "")}\n`);
-    console.log("Added NEXT_PUBLIC_TURNSTILE_SITE_KEY to wrangler.toml [vars].");
-  } else if (lines[entryIndex] !== variableLine) {
+  const entryIndex = entryIndexes[0];
+  const indent = lines[entryIndex].match(/^\s*/)[0];
+  const variableLine = `${indent}NEXT_PUBLIC_TURNSTILE_SITE_KEY: { type: "text", value: ${JSON.stringify(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)} },`;
+  if (lines[entryIndex] !== variableLine) {
     lines[entryIndex] = variableLine;
     await Bun.write(path, `${lines.join("\n").replace(/\n+$/, "")}\n`);
-    console.log("Updated NEXT_PUBLIC_TURNSTILE_SITE_KEY in wrangler.toml [vars].");
+    console.log("Updated NEXT_PUBLIC_TURNSTILE_SITE_KEY in cloudflare.config.ts.");
   } else {
-    console.log("wrangler.toml [vars] already has NEXT_PUBLIC_TURNSTILE_SITE_KEY.");
+    console.log("cloudflare.config.ts already has NEXT_PUBLIC_TURNSTILE_SITE_KEY.");
   }
 '
 export NEXT_PUBLIC_TURNSTILE_SITE_KEY
+
+if [[ "$worker_exists" == "1" ]]; then
+  if ! upstream_site_key_status="$(inspect_worker_site_key)"; then
+    echo "Could not inspect the deployed Worker variables. Check Wrangler permissions and try again." >&2
+    exit 1
+  fi
+  case "$upstream_site_key_status" in
+    matches) echo "Upstream Worker already has the configured Turnstile site key." ;;
+    missing) echo "Upstream Worker is missing the Turnstile site-key variable; this deployment will add it." ;;
+    empty) echo "Upstream Worker has an empty Turnstile site-key variable; this deployment will replace it." ;;
+    different) echo "Upstream Worker has a different Turnstile site key; this deployment will replace it." ;;
+    wrong_type) echo "Upstream Worker has the site-key binding with the wrong type; this deployment will replace it." ;;
+    no_active_deployment) echo "Worker exists but has no active deployment to inspect; the new deployment will be verified." ;;
+    *)
+      echo "Could not determine whether the Turnstile site key is configured upstream." >&2
+      exit 1
+      ;;
+  esac
+fi
 
 if worker_has_secret ADMIN_USERNAME; then
   echo "Keeping existing Worker secret ADMIN_USERNAME."
@@ -256,6 +350,25 @@ else
   echo "No required Worker secrets need updating."
 fi
 unset ADMIN_PASSWORD_HASH TURNSTILE_SECRET_KEY
+
+echo "Verifying the Turnstile site key on the active Worker version..."
+site_key_verified=0
+for attempt in 1 2 3 4 5; do
+  if ! upstream_site_key_status="$(inspect_worker_site_key)"; then
+    echo "Deployment finished, but the active Worker variables could not be inspected." >&2
+    exit 1
+  fi
+  if [[ "$upstream_site_key_status" == "matches" ]]; then
+    site_key_verified=1
+    break
+  fi
+  sleep 2
+done
+if [[ "$site_key_verified" != "1" ]]; then
+  echo "Deployment finished, but NEXT_PUBLIC_TURNSTILE_SITE_KEY is not set to the configured value on every active Worker version (status: ${upstream_site_key_status})." >&2
+  exit 1
+fi
+echo "Verified NEXT_PUBLIC_TURNSTILE_SITE_KEY on every active Worker version."
 
 optional_secrets=(
   VPNAPI_API_KEY
