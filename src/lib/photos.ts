@@ -3,10 +3,13 @@ import { kv } from "./kv";
 export interface Photo {
   id: string;
   url: string;
+  title?: string;
+  location?: string;
   description: string;
   aspectRatio: number;
   tags?: string[];
   album?: string;
+  takenAt?: number;
   music?: {
     videoId?: string;
     title: string;
@@ -28,8 +31,7 @@ export interface PhotoAlbum {
 export async function getPhotos(): Promise<Photo[]> {
   const index = (await kv.get<Photo[]>("photos:index")) || [];
 
-  // Sort newest first
-  return index.sort((a, b) => b.createdAt - a.createdAt);
+  return index.sort((a, b) => (b.takenAt ?? b.createdAt) - (a.takenAt ?? a.createdAt));
 }
 
 export function slugifyAlbum(name: string): string {

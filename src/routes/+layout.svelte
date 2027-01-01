@@ -40,6 +40,10 @@
     document.body.append(tooltip);
     let activeTooltipTarget: HTMLElement | null = null;
     let pointerPosition: { x: number; y: number } | null = null;
+    let touchTooltipTimer = 0;
+    let touchTooltipDismissTimer = 0;
+    let pendingTouchTooltip: { target: HTMLElement; x: number; y: number } | null = null;
+    let lastTouchAt = 0;
 
     const hideTooltip = () => {
       if (activeTooltipTarget) {
@@ -148,6 +152,7 @@
     const getControl = (target: EventTarget | null) =>
       target instanceof Element ? target.closest<HTMLElement>(interactiveSelector) : null;
     const onPointerOver = (event: PointerEvent) => {
+      if (event.pointerType === "touch") return;
       const control = getControl(event.target);
       if (control?.dataset.tooltip) {
         pointerPosition = { x: event.clientX, y: event.clientY };
@@ -158,6 +163,16 @@
       }
     };
     const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType === "touch") {
+        if (pendingTouchTooltip && Math.hypot(
+          event.clientX - pendingTouchTooltip.x,
+          event.clientY - pendingTouchTooltip.y,
+        ) > 10) {
+          window.clearTimeout(touchTooltipTimer);
+          pendingTouchTooltip = null;
+        }
+        return;
+      }
       const control = getControl(event.target);
       if (!control?.dataset.tooltip) return;
       pointerPosition = { x: event.clientX, y: event.clientY };
@@ -165,6 +180,7 @@
       else positionTooltip();
     };
     const onPointerOut = (event: PointerEvent) => {
+      if (event.pointerType === "touch") return;
       const source = getControl(event.target);
       if (source !== activeTooltipTarget) return;
       const destination = getControl(event.relatedTarget);
@@ -177,7 +193,46 @@
         hideTooltip();
       }
     };
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") return;
+      lastTouchAt = Date.now();
+      window.clearTimeout(touchTooltipTimer);
+      window.clearTimeout(touchTooltipDismissTimer);
+      pendingTouchTooltip = null;
+      pointerPosition = null;
+      const control = getControl(event.target);
+      if (!control?.dataset.tooltip) {
+        hideTooltip();
+        return;
+      }
+      hideTooltip();
+      pendingTouchTooltip = { target: control, x: event.clientX, y: event.clientY };
+      touchTooltipTimer = window.setTimeout(() => {
+        if (pendingTouchTooltip?.target !== control) return;
+        pendingTouchTooltip = null;
+        showTooltip(control);
+        touchTooltipDismissTimer = window.setTimeout(() => {
+          if (activeTooltipTarget === control) hideTooltip();
+        }, 2200);
+      }, 500);
+    };
+    const onPointerUp = (event: PointerEvent) => {
+      if (event.pointerType !== "touch" || !pendingTouchTooltip) return;
+      window.clearTimeout(touchTooltipTimer);
+      pendingTouchTooltip = null;
+    };
+    const onPointerCancel = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") return;
+      window.clearTimeout(touchTooltipTimer);
+      window.clearTimeout(touchTooltipDismissTimer);
+      pendingTouchTooltip = null;
+      if (activeTooltipTarget) hideTooltip();
+    };
+    const onKeyDown = () => {
+      lastTouchAt = 0;
+    };
     const onFocusIn = (event: FocusEvent) => {
+      if (Date.now() - lastTouchAt < 800) return;
       const control = getControl(event.target);
       if (control?.dataset.tooltip) showTooltip(control);
     };
@@ -190,9 +245,13 @@
         hideTooltip();
       }
     };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("pointerup", onPointerUp);
+    document.addEventListener("pointercancel", onPointerCancel);
     document.addEventListener("pointerover", onPointerOver);
     document.addEventListener("pointermove", onPointerMove);
     document.addEventListener("pointerout", onPointerOut);
+    document.addEventListener("keydown", onKeyDown);
     document.addEventListener("focusin", onFocusIn);
     document.addEventListener("focusout", onFocusOut);
     window.addEventListener("scroll", positionTooltip, true);
@@ -274,11 +333,17 @@
     return () => {
       active = false;
       tooltipObserver.disconnect();
+      window.clearTimeout(touchTooltipTimer);
+      window.clearTimeout(touchTooltipDismissTimer);
       hideTooltip();
       tooltip.remove();
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("pointerup", onPointerUp);
+      document.removeEventListener("pointercancel", onPointerCancel);
       document.removeEventListener("pointerover", onPointerOver);
       document.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("pointerout", onPointerOut);
+      document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("focusin", onFocusIn);
       document.removeEventListener("focusout", onFocusOut);
       window.removeEventListener("scroll", positionTooltip, true);

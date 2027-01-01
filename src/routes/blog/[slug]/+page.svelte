@@ -4,7 +4,6 @@
   import { page } from "$app/state";
   import { copy, type SiteLocaleContext } from "#lib/i18n";
   import { parseMarkdown } from "../../../lib/markdown";
-  import VisitorAccess from "#lib/VisitorAccess.svelte";
 
   let post = $state<{
     title: string;
@@ -22,14 +21,12 @@
     description: locale.state.language === "id" ? post.translations?.id?.description || post.description : post.description,
     content: locale.state.language === "id" ? post.translations?.id?.content || post.content : post.content,
   } : null);
-  let likes = $state<string[]>([]);
   let isLoading = $state(true);
   let error = $state("");
-  let visitor = $state<{ username: string } | null>(null);
-  let csrfToken = $state("");
   let textSize = $state(16);
-  let actionMessage = $state("");
-  let actionBusy = $state(false);
+  let shareMessage = $state("");
+  let shareBusy = $state(false);
+  let shareUrl = $derived(page.url.href.split("#")[0]);
   let renderedContent = $derived(localizedPost ? parseMarkdown(localizedPost.content) : "");
   let headings = $derived(
     (localizedPost?.content.match(/^#{1,4}\s+.+$/gm) || []).map((line) => {
@@ -54,7 +51,6 @@
         const data = await postResponse.json();
         if (!active) return;
         post = data.post;
-        likes = data.likes || [];
         if (window.location.hash) {
           const hash = window.location.hash.slice(1);
           try {
@@ -77,27 +73,27 @@
     return () => { active = false; };
   });
 
-  async function toggleLike() {
-    if (!visitor || !csrfToken) {
-      actionMessage = text.signInToLike;
-      return;
-    }
-    actionBusy = true;
-    actionMessage = "";
+  async function copyPostLink() {
+    shareBusy = true;
+    shareMessage = "";
     try {
-      const response = await fetch("/api/blog/like", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-csrf-token": csrfToken },
-        body: JSON.stringify({ slug: page.params.slug }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || text.couldNotLike);
-      likes = data.likes || [];
+      await navigator.clipboard.writeText(shareUrl);
+      shareMessage = text.linkCopied;
     } catch (cause) {
-      actionMessage = cause instanceof Error ? cause.message : text.couldNotLike;
+      console.error("Could not copy post link:", cause);
+      shareMessage = text.couldNotCopyLink;
     } finally {
-      actionBusy = false;
+      shareBusy = false;
     }
+  }
+
+  function shareHref(platform: "facebook" | "x" | "whatsapp" | "telegram"): string {
+    const url = encodeURIComponent(shareUrl);
+    const title = encodeURIComponent(localizedPost?.title ?? "");
+    if (platform === "facebook") return `https://www.facebook.com/sharer/sharer.php?u=${url}`;
+    if (platform === "x") return `https://twitter.com/intent/tweet?url=${url}&text=${title}`;
+    if (platform === "whatsapp") return `https://wa.me/?text=${encodeURIComponent(`${localizedPost?.title ?? ""} ${shareUrl}`)}`;
+    return `https://t.me/share/url?url=${url}&text=${title}`;
   }
 
   function updateTextSize(event: Event) {
@@ -137,18 +133,18 @@
       </nav>
     {/if}
     <div class="article-body" style={`--article-font-size:${textSize}px`}>{@html renderedContent}</div>
-    <section class="article-actions" aria-label="Post reactions">
+    <section class="article-actions" aria-label={text.sharePost}>
       <div class="section-heading">
-        <h2>{text.appreciatePost}</h2>
-        <button class="quiet-action" onclick={toggleLike} disabled={actionBusy} aria-label={text.like}>
-          {likes.length} {likes.length === 1 ? text.like : text.likes}
-        </button>
+        <h2>{text.sharePost}</h2>
+        <button class="quiet-action copy-link" onclick={copyPostLink} disabled={shareBusy}>{text.copyLink}</button>
       </div>
-      <VisitorAccess onSession={(session) => {
-        visitor = session ? { username: session.username } : null;
-        csrfToken = session?.csrfToken || "";
-      }} />
-      {#if actionMessage}<p role="status" class="muted">{actionMessage}</p>{/if}
+      <div class="share-links">
+        <a href={shareHref("facebook")} target="_blank" rel="noopener noreferrer">{text.shareOnFacebook}</a>
+        <a href={shareHref("x")} target="_blank" rel="noopener noreferrer">{text.shareOnX}</a>
+        <a href={shareHref("whatsapp")} target="_blank" rel="noopener noreferrer">{text.shareOnWhatsApp}</a>
+        <a href={shareHref("telegram")} target="_blank" rel="noopener noreferrer">{text.shareOnTelegram}</a>
+      </div>
+      {#if shareMessage}<p role="status" class="share-message">{shareMessage}</p>{/if}
     </section>
   {/if}
 </article>
@@ -173,4 +169,8 @@
   .article-body :global(pre), .article-body :global(code) { overflow-x: auto; }
   .article-actions { max-width: 690px; margin-top: 58px; padding-top: 24px; border-top: 1px solid var(--line); }
   .quiet-action { padding: 7px 0; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 12px; }
+  .share-links { display: flex; flex-wrap: wrap; gap: 9px; }
+  .share-links a, .copy-link { display: inline-flex; min-height: 36px; align-items: center; padding: 7px 11px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12px; text-decoration: none; }
+  .share-links a:hover, .copy-link:hover:not(:disabled) { border-color: #555; color: var(--ink); }
+  .share-message { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
 </style>

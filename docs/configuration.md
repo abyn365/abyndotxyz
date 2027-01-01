@@ -41,6 +41,7 @@ Skip any integration you do not use. The deployment script asks before setting e
 | `LOCATION_SECRET` or `LOCATION_UPDATE_SECRET`                         | Authentication for `POST /api/location`. Set one or both.                                                                                     |
 | `JWT_SECRET`                                                          | Persistent secret for session and CSRF signing. D1 storage provides a fallback when unset.                                                    |
 | `DISCORD_USER_TOKEN` or `DISCORD_TOKEN`                               | Optional legacy game-profile lookup. A user token may violate Discord's terms; leave both unset unless you have confirmed the use is allowed. |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`                          | Optional S3 credentials for the private Hugging Face bucket uploader. Store the bucket's S3 keys as Worker secrets; the Hugging Face CLI login is not used by the deployed Worker. |
 
 `NEXT_PUBLIC_DISCORD_ID` is an optional build-time fallback. The Worker already receives `DISCORD_ID` from `wrangler.toml`.
 

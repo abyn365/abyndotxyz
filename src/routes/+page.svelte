@@ -12,7 +12,15 @@
     density: number;
   };
   type DensityTick = { minute: number; people: number; vehicles: number; density: number };
-  type PreviewPhoto = { id: string; url: string; description: string; album?: string };
+  type PreviewPhoto = {
+    id: string;
+    url: string;
+    title?: string;
+    description: string;
+    location?: string;
+    album?: string;
+    takenAt?: number;
+  };
   const live = getContext<SiteState>("site-live");
   const locale = getContext<SiteLocaleContext>("site-locale");
   let text = $derived(copy[locale.state.language]);
@@ -25,6 +33,7 @@
   let photosLoading = $state(true);
   let photosError = $state(false);
   let photosPaused = $state(false);
+  let photoCarousel = $state<HTMLDivElement>();
   let showSceneSwipeHint = $state(false);
   let swipeHintTimer = 0;
   let sceneSkyColors = $state({ top: "#1b1e2b", middle: "#272b3b", bottom: "#363b4f" });
@@ -113,6 +122,9 @@
         "id" in photo && typeof photo.id === "string" &&
         "url" in photo && typeof photo.url === "string" &&
         "description" in photo && typeof photo.description === "string" &&
+        (!("title" in photo) || typeof photo.title === "string") &&
+        (!("location" in photo) || typeof photo.location === "string") &&
+        (!("takenAt" in photo) || typeof photo.takenAt === "number") &&
         (!("album" in photo) || typeof photo.album === "string")
       );
     } catch (error) {
@@ -138,11 +150,37 @@
     updateTime();
     void loadHomePhotos();
     const clockTimer = window.setInterval(updateTime, 60_000);
+    const carouselTimer = window.setInterval(() => {
+      if (!photosPaused && photos.length > 1 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        movePhotoCarousel("next");
+      }
+    }, 5000);
     return () => {
       window.clearInterval(clockTimer);
+      window.clearInterval(carouselTimer);
       window.clearTimeout(swipeHintTimer);
     };
   });
+
+  function movePhotoCarousel(direction: "previous" | "next") {
+    if (!photoCarousel || photos.length < 2) return;
+    const card = photoCarousel.querySelector<HTMLElement>(".photo-marquee-card");
+    if (!card) return;
+    const gap = Number.parseFloat(getComputedStyle(photoCarousel).columnGap) || 18;
+    const step = card.getBoundingClientRect().width + gap;
+    const maxScroll = photoCarousel.scrollWidth - photoCarousel.clientWidth;
+    if (direction === "next") {
+      if (photoCarousel.scrollLeft + step > maxScroll - 2) {
+        photoCarousel.scrollTo({ left: 0, behavior: "smooth" });
+      } else {
+        photoCarousel.scrollBy({ left: step, behavior: "smooth" });
+      }
+    } else if (photoCarousel.scrollLeft - step < 0) {
+      photoCarousel.scrollTo({ left: maxScroll, behavior: "smooth" });
+    } else {
+      photoCarousel.scrollBy({ left: -step, behavior: "smooth" });
+    }
+  }
 
   function flashSceneSwipeHint() {
     window.clearTimeout(swipeHintTimer);
@@ -479,9 +517,17 @@
   <div class="section-heading">
     <h2 id="home-photos-title"><a class="photo-heading-link" href="/photos">{text.photoPreview}</a></h2>
     {#if photos.length > 1}
-      <button class="photo-marquee-toggle" aria-label={photosPaused ? text.resumePhotos : text.pausePhotos} aria-pressed={photosPaused} onclick={() => (photosPaused = !photosPaused)}>
-        {photosPaused ? "▶" : "Ⅱ"}
-      </button>
+      <div class="photo-carousel-controls" aria-label={text.photoPreview}>
+        <button class="photo-carousel-control" aria-label={text.previousPhotos} onclick={() => movePhotoCarousel("previous")}>‹</button>
+        <button class="photo-carousel-control" aria-label={photosPaused ? text.resumePhotos : text.pausePhotos} aria-pressed={photosPaused} onclick={() => (photosPaused = !photosPaused)}>
+          {#if photosPaused}
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7-4.5-7-4.5Z" /></svg>
+          {:else}
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9M11 3.5v9" /></svg>
+          {/if}
+        </button>
+        <button class="photo-carousel-control" aria-label={text.nextPhotos} onclick={() => movePhotoCarousel("next")}>›</button>
+      </div>
     {/if}
   </div>
   {#if photosLoading}
@@ -489,24 +535,15 @@
   {:else if photosError}
     <p class="muted">{text.photoPreviewUnavailable}</p>
   {:else if photos.length}
-    <div class={["photo-marquee", photosPaused && "paused"]}>
-      <div class={["photo-marquee-track", photos.length < 2 && "static-track"]} style={`--marquee-duration:${Math.max(28, photos.length * 6)}s`}>
+    <div class="photo-marquee" bind:this={photoCarousel}>
+      <div class="photo-marquee-track">
         {#each photos as photo (photo.id)}
           <a class="photo-marquee-card" href={`/photos#${encodeURIComponent(photo.id)}`} aria-label={`${text.viewPhoto}: ${photo.description || photo.id}`}>
             <img src={photo.url} alt="" loading="lazy" />
-            <span>{photo.description || text.viewPhoto}</span>
-            {#if photo.album}<small>{photo.album}</small>{/if}
+            <span>{photo.title || photo.description || text.viewPhoto}</span>
+            {#if photo.location || photo.album}<small>{photo.location || photo.album}</small>{/if}
           </a>
         {/each}
-        {#if photos.length > 1}
-          {#each photos as photo (`clone-${photo.id}`)}
-            <div class="photo-marquee-card" aria-hidden="true">
-              <img src={photo.url} alt="" loading="lazy" />
-              <span>{photo.description || text.viewPhoto}</span>
-              {#if photo.album}<small>{photo.album}</small>{/if}
-            </div>
-          {/each}
-        {/if}
       </div>
     </div>
   {/if}
@@ -570,18 +607,18 @@
   .home-photos { margin-top: 54px; }
   .photo-heading-link { color: inherit; }
   .photo-heading-link:hover { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
-  .photo-marquee-toggle { width: 40px; height: 40px; border: 0; background: none; color: var(--muted); cursor: pointer; }
-  .photo-marquee { overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent); }
-  .photo-marquee-track { display: flex; width: max-content; gap: 18px; padding: 4px 6px 12px; animation: photo-marquee var(--marquee-duration) linear infinite; }
-  .photo-marquee.paused .photo-marquee-track { animation-play-state: paused; }
+  .photo-carousel-controls { display: flex; align-items: center; gap: 4px; }
+  .photo-carousel-control { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; font-size: 19px; line-height: 1; }
+  .photo-carousel-control:hover { border-color: #555; color: var(--ink); }
+  .photo-carousel-control svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-width: 1.7; }
+  .photo-marquee { overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: none; scroll-behavior: smooth; scroll-snap-type: x mandatory; }
+  .photo-marquee::-webkit-scrollbar { display: none; }
+  .photo-marquee-track { display: flex; width: max-content; gap: 18px; padding: 4px 6px 12px; }
   .photo-marquee-card { display: grid; flex: 0 0 clamp(175px, 23vw, 230px); gap: 6px; padding: 9px 9px 11px; border: 1px solid #222; border-radius: 9px; background: #141414; }
-  .photo-marquee-card:nth-child(4n + 1) { transform: rotate(-1.2deg); }
-  .photo-marquee-card:nth-child(4n + 3) { transform: rotate(1deg); }
+  .photo-marquee-card { scroll-snap-align: start; }
   .photo-marquee-card img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; background: #202020; }
   .photo-marquee-card span { overflow: hidden; color: var(--ink); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
   .photo-marquee-card small { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-  .photo-marquee-track.static-track { animation: none; }
-  @keyframes photo-marquee { to { transform: translateX(-50%); } }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   @media (max-width: 520px) {
     .scene-timeline { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
@@ -590,11 +627,11 @@
     .timeline-control { grid-column: 1 / -1; grid-row: 2; }
     .scene-time-toggle { flex-wrap: wrap; justify-content: flex-end; gap: 5px; font-size: 11px; white-space: normal; }
     .scene-time-toggle small { font-size: 9px; }
-    .photo-marquee-card { flex-basis: 185px; }
+    .photo-marquee-card { flex-basis: min(78vw, 250px); }
   }
   @media (max-width: 620px) {
     .panel-maximized .scene-viewport { height: min(62vh, 500px); height: min(62dvh, 500px); }
   }
   @media (min-width: 621px) { .scene-swipe-hint { display: none; } }
-  @media (prefers-reduced-motion: reduce) { .photo-marquee { overflow-x: auto; mask-image: none; } .photo-marquee-track { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .photo-marquee { scroll-behavior: auto; } }
 </style>

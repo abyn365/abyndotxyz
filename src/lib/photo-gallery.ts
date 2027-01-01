@@ -1,10 +1,14 @@
 export interface GalleryPhoto {
   id: string;
   url: string;
+  title?: string;
+  location?: string;
   description: string;
   aspectRatio: number;
   album?: string;
   tags?: string[];
+  takenAt?: number;
+  createdAt?: number;
 }
 
 export interface GalleryAlbum {
@@ -21,6 +25,37 @@ export type PhotoGalleryItem =
       previewPhotos: GalleryPhoto[];
       photoCount: number;
     };
+
+function photoMatchesQuery(photo: GalleryPhoto, query: string): boolean {
+  const date = photo.takenAt ?? photo.createdAt;
+  const searchable = [
+    photo.id,
+    photo.url,
+    photo.title,
+    photo.location,
+    photo.description,
+    photo.album,
+    ...(photo.tags ?? []),
+    date ? new Date(date).toISOString().slice(0, 10) : "",
+    date ? new Date(date).getFullYear() : "",
+  ].join(" ").toLocaleLowerCase();
+  return searchable.includes(query);
+}
+
+export function filterPhotoGalleryItems(
+  items: PhotoGalleryItem[],
+  photos: GalleryPhoto[],
+  query: string,
+): PhotoGalleryItem[] {
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  if (!normalizedQuery) return items;
+
+  return items.filter((item) => {
+    if (item.type === "photo") return photoMatchesQuery(item.photo, normalizedQuery);
+    return `${item.album.name} ${item.album.slug}`.toLocaleLowerCase().includes(normalizedQuery) ||
+      photos.some((photo) => photo.album?.trim() === item.album.name && photoMatchesQuery(photo, normalizedQuery));
+  });
+}
 
 export function buildPhotoGalleryItems(
   photos: GalleryPhoto[],

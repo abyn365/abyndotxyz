@@ -382,6 +382,8 @@ optional_secrets=(
   LOCATION_SECRET
   LOCATION_UPDATE_SECRET
   JWT_SECRET
+  AWS_ACCESS_KEY_ID
+  AWS_SECRET_ACCESS_KEY
 )
 
 declare -A optional_secret_descriptions=(
@@ -396,6 +398,8 @@ declare -A optional_secret_descriptions=(
   [LOCATION_SECRET]="Location update secret. Optional server-only credential for location updates."
   [LOCATION_UPDATE_SECRET]="Alternate location update secret. Optional server-only credential."
   [JWT_SECRET]="JWT signing secret. Server-only. Used for visitor and admin session tokens."
+  [AWS_ACCESS_KEY_ID]="Hugging Face bucket S3 access key ID. Optional; needed only for miscellaneous uploads to the private Hugging Face bucket."
+  [AWS_SECRET_ACCESS_KEY]="Hugging Face bucket S3 secret access key. Optional; needed only for miscellaneous uploads to the private Hugging Face bucket."
 )
 
 read_optional_value() {

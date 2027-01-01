@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getAdminSession, verifyCsrfRequest } from "../../lib/auth";
-import { getPhotos, savePhoto, deletePhoto } from "../../lib/photos";
+import { getPhotoById, getPhotos, savePhoto, deletePhoto } from "../../lib/photos";
 import type { Photo } from "../../lib/photos";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -37,22 +37,30 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (method === "POST") {
-      const { id, url, description, aspectRatio, tags, album } = req.body;
+      const { id, url, title, location, description, aspectRatio, tags, album, takenAt } = req.body;
 
-      if (!url) {
+      if (typeof url !== "string" || !url.trim()) {
         return res.status(400).json({ success: false, error: "Photo URL is required" });
       }
 
       try {
         const photoId = id || crypto.randomUUID();
+        const existingPhoto = typeof id === "string" ? await getPhotoById(id) : null;
+        const automaticDate = existingPhoto?.takenAt ?? existingPhoto?.createdAt ?? Date.now();
+        const photoDate = typeof takenAt === "number" && Number.isFinite(takenAt)
+          ? takenAt
+          : automaticDate;
         const newPhoto: Photo = {
           id: photoId,
           url: url.trim(),
+          title: typeof title === "string" ? title.trim() : "",
+          location: typeof location === "string" ? location.trim() : "",
           description: (description || "").trim(),
           aspectRatio: parseFloat(aspectRatio) || 1.0,
           tags: Array.isArray(tags) ? tags : [],
           album: typeof album === "string" ? album.trim() : undefined,
-          createdAt: req.body.createdAt || Date.now(),
+          createdAt: existingPhoto?.createdAt ?? Date.now(),
+          takenAt: photoDate,
         };
 
         await savePhoto(newPhoto);

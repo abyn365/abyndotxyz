@@ -4,7 +4,7 @@
   import { encodeBase64 } from "#lib/file-base64";
   import { getImageUploadError, IMAGE_UPLOAD_ACCEPT } from "#lib/image-upload";
 
-  type Tab = "writing" | "photos" | "community" | "settings";
+  type Tab = "writing" | "photos" | "files" | "community" | "settings";
   interface Post {
     slug: string;
     title: string;
@@ -22,18 +22,42 @@
   interface Photo {
     id: string;
     url: string;
+    title?: string;
+    location?: string;
     description: string;
     aspectRatio: number;
     album?: string;
     tags?: string[];
+    createdAt?: number;
+    takenAt?: number;
   }
   interface Album { slug: string; name: string; coverPhotoId?: string }
+  interface Badge {
+    id: string;
+    title: string;
+    imageUrl: string;
+    linkUrl?: string;
+    size: "88x31" | "80x15";
+    order: number;
+  }
+  interface ServiceStatus {
+    status?: string;
+    latency?: number;
+    details?: string;
+  }
   interface UploadResult {
     fileName: string;
     status: "queued" | "uploading" | "uploaded" | "failed" | "rejected";
     url?: string;
     error?: string;
     useUrl: (url: string) => void;
+  }
+  interface MiscUploadResult {
+    fileName: string;
+    status: "queued" | "uploading" | "uploaded" | "failed";
+    key?: string;
+    url?: string;
+    error?: string;
   }
 
   let authenticated = $state(false);
@@ -50,8 +74,8 @@
   let photos = $state<Photo[]>([]);
   let albums = $state<Album[]>([]);
   let community = $state<{ entries: Array<Record<string, unknown>>; comments: Array<Record<string, unknown>> }>({ entries: [], comments: [] });
-  let systemStatus = $state<Record<string, unknown>>({});
-  let badgesJson = $state("[]");
+  let systemStatus = $state<Record<string, ServiceStatus>>({});
+  let badges = $state<Badge[]>([]);
   let blockedUsernames = $state("");
   let blockedWords = $state("");
   let securityData = $state<{ visits: Array<Record<string, unknown>>; bans: Array<Record<string, unknown>> }>({ visits: [], bans: [] });
@@ -62,18 +86,34 @@
   let photoDraft = $state({
     id: "",
     url: "",
+    title: "",
+    location: "",
     description: "",
     aspectRatio: "1",
     album: "",
     tags: "",
+    date: "",
   });
   let albumDraft = $state({ slug: "", name: "", coverPhotoId: "" });
   let showAlbumForm = $state(false);
   let showPhotoForm = $state(false);
   let uploaderDragging = $state(false);
   let uploaderResults = $state<UploadResult[]>([]);
+  let miscUploadResults = $state<MiscUploadResult[]>([]);
+  let miscUploadTarget = $state<"r2" | "huggingface">("r2");
+  let huggingFaceConfigured = $state(false);
   let uploadValidCount = $derived(uploaderResults.filter((result) => result.status !== "rejected").length);
   let uploadCompletedCount = $derived(uploaderResults.filter((result) => ["uploaded", "failed"].includes(result.status)).length);
+
+  function dateInputValue(timestamp = Date.now()): string {
+    const date = new Date(timestamp);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  }
+
+  function dateInputTimestamp(value: string): number {
+    const [year, month, day] = value.split("-").map(Number);
+    return new Date(year, month - 1, day, 12).getTime();
+  }
 
   onMount(() => {
     void checkAuth();
@@ -155,6 +195,9 @@
         albums = albumData.albums || [];
       } else if (tab === "community") {
         community = await api("/api/admin/community");
+      } else if (tab === "files") {
+        const data = await api("/api/admin/misc-upload");
+        huggingFaceConfigured = Boolean(data.huggingFaceConfigured);
       } else {
         const [statusData, badgeData, moderation, security] = await Promise.all([
           api("/api/admin/status"),
@@ -163,7 +206,7 @@
           api("/api/admin/security"),
         ]);
         systemStatus = statusData.status || {};
-        badgesJson = JSON.stringify(badgeData.badges || [], null, 2);
+        badges = badgeData.badges || [];
         blockedUsernames = (moderation.blockedUsernames || []).join("\n");
         blockedWords = (moderation.blockedWords || []).join("\n");
         securityData = { visits: security.visits || [], bans: security.bans || [] };
@@ -243,10 +286,13 @@
     photoDraft = {
       id: photo?.id || "",
       url: photo?.url || "",
+      title: photo?.title || "",
+      location: photo?.location || "",
       description: photo?.description || "",
       aspectRatio: String(photo?.aspectRatio || 1),
       album: photo?.album || "",
       tags: (photo?.tags || []).join(", "),
+      date: dateInputValue(photo?.takenAt || photo?.createdAt || Date.now()),
     };
   }
 
@@ -257,12 +303,15 @@
       await api("/api/photos", "POST", {
         id: photoDraft.id || undefined,
         url: photoDraft.url,
+        title: photoDraft.title,
+        location: photoDraft.location,
         description: photoDraft.description,
         aspectRatio: Number(photoDraft.aspectRatio),
         album: photoDraft.album || undefined,
         tags: photoDraft.tags.split(",").map((tag) => tag.trim()).filter(Boolean),
+        takenAt: dateInputTimestamp(photoDraft.date),
       });
-      photoDraft = { id: "", url: "", description: "", aspectRatio: "1", album: "", tags: "" };
+      photoDraft = { id: "", url: "", title: "", location: "", description: "", aspectRatio: "1", album: "", tags: "", date: "" };
       showPhotoForm = false;
       await loadTab("photos");
       notice = "Photograph saved.";
@@ -411,12 +460,70 @@
 
   async function saveBadges() {
     try {
-      const badges = JSON.parse(badgesJson);
       await api("/api/admin/badges", "POST", { badges });
       notice = "Badges saved.";
     } catch (error) {
-      notice = error instanceof Error ? error.message : "Badge JSON is invalid.";
+      notice = error instanceof Error ? error.message : "Could not save badges.";
     }
+  }
+
+  function addBadge() {
+    badges = [...badges, { id: "", title: "", imageUrl: "", linkUrl: "", size: "88x31", order: badges.length }];
+  }
+
+  function removeBadge(index: number) {
+    badges = badges.filter((_, itemIndex) => itemIndex !== index);
+  }
+
+  async function uploadMiscFiles(files: File[]) {
+    if (busy) {
+      notice = "Wait for the current action to finish before uploading.";
+      return;
+    }
+    if (!files.length) return;
+    miscUploadResults = files.map((file) => ({
+      fileName: file.name,
+      status: file.size > 25 * 1024 * 1024 || !file.size ? "failed" : "queued",
+      error: file.size > 25 * 1024 * 1024 ? "Files must be 25 MB or smaller." : !file.size ? "Choose a non-empty file." : undefined,
+    }));
+    busy = true;
+    try {
+      for (let index = 0; index < files.length; index += 1) {
+        const file = files[index];
+        const result = miscUploadResults[index];
+        if (!file || !result || result.status !== "queued") continue;
+        result.status = "uploading";
+        try {
+          const data = await api("/api/admin/misc-upload", "POST", {
+            target: miscUploadTarget,
+            fileName: file.name,
+            fileType: file.type || "application/octet-stream",
+            fileContent: encodeBase64(new Uint8Array(await file.arrayBuffer())),
+          });
+          result.status = "uploaded";
+          result.key = data.key;
+          result.url = data.url;
+        } catch (error) {
+          result.status = "failed";
+          result.error = error instanceof Error ? error.message : "Upload failed.";
+        }
+      }
+      const succeeded = miscUploadResults.filter((result) => result.status === "uploaded").length;
+      const failed = miscUploadResults.length - succeeded;
+      notice = failed
+        ? `Uploaded ${succeeded} of ${miscUploadResults.length} files; review failures below.`
+        : `Uploaded ${succeeded} file${succeeded === 1 ? "" : "s"}.`;
+    } finally {
+      busy = false;
+    }
+  }
+
+  function uploadMiscFilesFromInput(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const files = Array.from(input.files || []);
+    void uploadMiscFiles(files).finally(() => {
+      input.value = "";
+    });
   }
 
   async function saveModeration() {
@@ -494,7 +601,7 @@
 {:else}
   <div class="admin-toolbar">
     <nav aria-label="Admin sections">
-      {#each [["writing", "Writing"], ["photos", "Photos"], ["community", "Community"], ["settings", "Settings"]] as [key, label]}
+      {#each [["writing", "Writing"], ["photos", "Photos"], ["files", "Files"], ["community", "Community"], ["settings", "Settings"]] as [key, label]}
         <button class={activeTab === key ? "active-tab" : ""} aria-pressed={activeTab === key} onclick={() => selectTab(key as Tab)}>{label}</button>
       {/each}
     </nav>
@@ -582,7 +689,12 @@
         {/if}
         <label>Image URL<input bind:value={photoDraft.url} required /></label>
         {#if photoDraft.url}<div class="upload-preview"><img src={photoDraft.url} alt="Photograph preview" /><span>Image ready</span></div>{/if}
-        <label>Description<input bind:value={photoDraft.description} /></label>
+        <label>Title<input bind:value={photoDraft.title} placeholder="A short name for this photograph" /></label>
+        <div class="photo-metadata-fields">
+          <label>Location<input bind:value={photoDraft.location} placeholder="City, country" /></label>
+          <label>Date photographed<input type="date" bind:value={photoDraft.date} required /></label>
+        </div>
+        <label>Description<textarea bind:value={photoDraft.description} placeholder="What is happening in the photograph?"></textarea></label>
         <label>Aspect ratio<input type="number" min="0.4" max="4" step="0.01" bind:value={photoDraft.aspectRatio} /></label>
         <label>Album<select bind:value={photoDraft.album}><option value="">Unassigned</option>{#each albums as album}<option value={album.name}>{album.name}</option>{/each}</select></label>
         <label>Tags<input bind:value={photoDraft.tags} placeholder="city, night, travel" /></label>
@@ -604,9 +716,44 @@
     </div>
     <div class="admin-list photo-admin-list">
       {#each photos as photo}
-        <article><img src={photo.url} alt="" /><div><h3>{photo.description || "Untitled photograph"}</h3><p class="muted">{photo.album || "Unassigned"}</p></div><div><button class="quiet-action" onclick={() => editPhoto(photo)}>Edit</button><button class="quiet-action danger" onclick={() => removePhoto(photo)}>Delete</button></div></article>
+        <article><img src={photo.url} alt="" /><div><h3>{photo.title || photo.description || "Untitled photograph"}</h3><p class="muted">{[photo.location, photo.album || "Unassigned", new Date(photo.takenAt || photo.createdAt || Date.now()).toLocaleDateString()].filter(Boolean).join(" · ")}</p></div><div><button class="quiet-action" onclick={() => editPhoto(photo)}>Edit</button><button class="quiet-action danger" onclick={() => removePhoto(photo)}>Delete</button></div></article>
       {/each}
     </div>
+  {:else if activeTab === "files"}
+    <div class="admin-section-heading"><div><h2>File library</h2><p class="muted">Store documents and other files separately from photo and post uploads.</p></div></div>
+    <div class="edit-form">
+      <label>Storage destination
+          <select bind:value={miscUploadTarget}>
+            <option value="r2">Cloudflare R2 · public media</option>
+            <option value="huggingface" disabled={!huggingFaceConfigured}>Hugging Face · private bucket</option>
+        </select>
+      </label>
+      {#if miscUploadTarget === "huggingface" && huggingFaceConfigured}
+        <p class="muted">Uploads go to the private ybnk/abyndotxyz bucket. Copy the object key below to retrieve it later.</p>
+      {:else if !huggingFaceConfigured}
+        <p class="muted">Hugging Face uploads need bucket S3 access-key secrets configured in Cloudflare. R2 is ready now.</p>
+      {/if}
+      <label class="cloud-uploader">
+        <strong>Choose files for {miscUploadTarget === "r2" ? "Cloudflare R2" : "Hugging Face"}</strong>
+        <span>Any file type · up to 25 MB per file</span>
+        <input type="file" multiple disabled={busy} onchange={uploadMiscFilesFromInput} />
+      </label>
+    </div>
+    {#if miscUploadResults.length}
+      <div class="upload-results" aria-live="polite">
+        {#each miscUploadResults as result, index (index)}
+          <div class="upload-result">
+            <span>{result.fileName}</span>
+            {#if result.status === "uploading"}<small>Uploading…</small>
+            {:else if result.error}<small class="upload-error">{result.error}</small>
+            {:else if result.status === "uploaded"}
+              {#if result.url}<a class="quiet-action" href={result.url} target="_blank" rel="noopener noreferrer">Open R2 file</a>
+              {:else}<code>{result.key}</code>{/if}
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {/if}
   {:else if activeTab === "community"}
     <div class="admin-section-heading"><h2>Community</h2><p class="muted">Guestbook entries and blog comments</p></div>
     <div class="admin-list">
@@ -620,11 +767,35 @@
   {:else}
     <section class="settings-section">
       <div class="admin-section-heading"><h2>Services</h2><button class="quiet-action" onclick={() => loadTab("settings")}>Refresh</button></div>
-      <pre>{JSON.stringify(systemStatus, null, 2)}</pre>
+      <div class="service-grid">
+      {#each Object.entries(systemStatus) as [service, result]}
+          <article class="service-card">
+            <strong>{service.replaceAll("_", " ")}</strong>
+            <span class={`service-state ${result.status || "warning"}`}>{result.status || "unknown"}{#if typeof result.latency === "number"} · {result.latency} ms{/if}</span>
+            {#if result.details}<small>{result.details}</small>{/if}
+          </article>
+        {/each}
+      </div>
     </section>
     <section class="settings-section">
-      <h2>Badges</h2>
-      <label>Badge records<textarea class="large-field" bind:value={badgesJson}></textarea></label>
+      <div class="admin-section-heading"><h2>Website badges</h2><button class="quiet-action" onclick={addBadge}>Add badge +</button></div>
+      <div class="badge-editor">
+        {#each badges as badge, index (index)}
+          <fieldset class="badge-card">
+            <legend>Badge {index + 1}</legend>
+            <label>Label<input bind:value={badge.title} /></label>
+            <div class="photo-metadata-fields">
+              <label>Badge ID<input bind:value={badge.id} required /></label>
+              <label>Display size<select bind:value={badge.size}><option value="88x31">88 × 31</option><option value="80x15">80 × 15</option></select></label>
+            </div>
+            <label>Image URL<input bind:value={badge.imageUrl} required /></label>
+            <label>Link URL<input bind:value={badge.linkUrl} type="url" /></label>
+            <div class="button-row"><button type="button" class="quiet-action danger" onclick={() => removeBadge(index)}>Remove badge</button></div>
+          </fieldset>
+        {:else}
+          <p class="muted">No badges yet. Add one to show it on the site.</p>
+        {/each}
+      </div>
       <button class="text-button" onclick={saveBadges}>Save badges</button>
     </section>
     <section class="settings-section">
@@ -670,6 +841,7 @@
   .edit-form { display: grid; gap: 13px; margin-bottom: 18px; padding: 16px; border: 1px solid var(--line); border-radius: 9px; background: #0e0e0e; }
   .edit-form textarea { min-height: 75px; resize: vertical; }
   .edit-form textarea.large-field { min-height: 270px; font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.6; }
+  .photo-metadata-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .check-row { display: flex !important; align-items: center; gap: 8px !important; }
   .check-row input { width: auto; }
   .button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -702,6 +874,17 @@
   .settings-section h2 { margin-bottom: 14px; }
   .settings-section label + label { margin-top: 14px; }
   .settings-section textarea { min-height: 90px; margin-top: 6px; }
+  .service-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+  .service-card { display: grid; gap: 6px; padding: 13px; border: 1px solid var(--line); border-radius: 8px; background: #0d0d0d; }
+  .service-card strong { text-transform: capitalize; font-size: 13px; font-weight: 550; }
+  .service-card span, .service-card small { color: var(--muted); font-size: 11px; }
+  .service-card .online { color: #9abfa4; }
+  .service-card .offline { color: #ce8c83; }
+  .badge-editor { display: grid; gap: 10px; }
+  .badge-card { display: grid; gap: 11px; min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px; }
+  .badge-card legend { padding: 0 6px; color: var(--muted); font-size: 11px; }
+  .badge-card label { display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
+  .upload-result code { max-width: 70%; overflow-wrap: anywhere; color: var(--muted); font-size: 10px; }
   pre { max-width: 100%; max-height: 280px; overflow: auto; padding: 12px; border: 1px solid var(--line); color: var(--muted); font-size: 11px; }
   .ban-form { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: 12px; }
   details { margin-top: 20px; color: var(--muted); font-size: 12px; }
@@ -712,6 +895,7 @@
     .admin-toolbar > .quiet-action { margin-left: auto; }
     .admin-section-heading { align-items: center; flex-wrap: wrap; gap: 8px; }
     .admin-section-heading > * { min-width: 0; }
+    .photo-metadata-fields { grid-template-columns: 1fr; gap: 11px; }
     .admin-list article { align-items: start; gap: 8px; }
     .admin-list article > div:last-child { flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
     .photo-admin-list article { grid-template-columns: 48px minmax(0, 1fr); align-items: center; }

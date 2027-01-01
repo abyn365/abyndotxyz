@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { buildPhotoGalleryItems, type GalleryPhoto } from "../lib/photo-gallery";
+import {
+  buildPhotoGalleryItems,
+  filterPhotoGalleryItems,
+  type GalleryPhoto,
+} from "../lib/photo-gallery";
 
 const photo = (id: string, album?: string): GalleryPhoto => ({
   id,
@@ -40,6 +44,19 @@ describe("photo gallery grouping", () => {
   it("keeps an album photo visible if its album metadata is missing", () => {
     expect(buildPhotoGalleryItems([photo("orphan", "Missing album")], [])).toEqual([
       { type: "photo", photo: photo("orphan", "Missing album") },
+    ]);
+  });
+
+  it("searches album members and individual photo metadata", () => {
+    const cover = { ...photo("crossing-1", "Tokyo"), title: "Umbrellas in bloom", location: "Harajuku" };
+    const photos = [cover, photo("rain-2", "Tokyo"), photo("portrait")];
+    const albums = [{ slug: "tokyo", name: "Tokyo" }];
+    const items = buildPhotoGalleryItems(photos, albums);
+
+    expect(filterPhotoGalleryItems(items, photos, "harajuku")).toHaveLength(1);
+    expect(filterPhotoGalleryItems(items, photos, "rain-2")).toHaveLength(1);
+    expect(filterPhotoGalleryItems(items, photos, "portrait")).toEqual([
+      { type: "photo", photo: photos[2] },
     ]);
   });
 });
