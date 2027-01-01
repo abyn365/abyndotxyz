@@ -1,16 +1,16 @@
 # Design direction
 
-Reading this as: a personal portfolio for friends, readers, and collaborators, with a dark editorial style informed by the supplied references, dial ENERGY 2 / RHYTHM 2 / MOTION 2.
+Reading this as: a personal site for friends, readers, and collaborators, in a quiet, text-led editorial style informed by the supplied Phin reference, dial ENERGY 2 / RHYTHM 2 / MOTION 2.
 
-- Palette: graphite surfaces and warm white text follow the user's dark-only request and the Discord profile identity; a quiet cyan marks links and active controls.
-- Typography: Sen gives the profile name a distinct voice, while Jost keeps longer descriptions easy to read.
-- Layout: the Discord profile stays the focal point; activity, projects, guestbook, and writing follow as clear content sections rather than a dashboard.
-- Writing: blog posts use a plain editorial index so titles, dates, and descriptions carry the hierarchy instead of repeated cards.
+- Palette: black, warm white, and accessible grey follow the reference; the live pixel scene supplies the only strong color.
+- Typography: Jost stays because it is already bundled and gives the site a recognizable voice without sacrificing body readability.
+- Layout: a compact profile introduction leads into the wide live scene, then a narrower reading column for activity, projects, and the guestbook.
+- Content: existing profile data, live activity, socials, projects, photos, and guestbook remain; Discord provides data and links but no longer defines the visual system.
 - Reading time: estimate from each post's actual Markdown content at about 200 words per minute; do not store or invent a fixed estimate.
-- Surfaces: flat panels separate interactive areas; the profile keeps restrained elevation, while hover sharpens borders.
-- Mobile: profile details stack in reading order, navigation stays labeled, and controls retain 44px touch targets.
-- Motion: short transitions clarify state changes and navigation; avoid parallax, decorative loops, and pointer-driven 3D effects.
-- Interactive background: a restrained glow uses the available Discord profile color or banner and tracks mouse movement, giving pointer feedback without depth or looping motion; hidden for reduced-motion preferences. No grid is used.
+- Surfaces: mostly open space and fine dividers keep text primary; restrained rounding belongs to the live scene and photo thumbnails.
+- Mobile: the profile and forms stack, photos scroll within their own strip, and interactive targets remain at least 44px.
+- Motion: the live scene loads only when opened; short state transitions clarify the single expand/minimize control, and reduced-motion preferences disable decorative transitions.
+- Texture: the authored Yogyakarta pixel scene carries the site's visual identity, so no added grid, glow, or Discord nameplate decoration is needed.
 
 ## Implementation learnings
 

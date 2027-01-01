@@ -7,9 +7,6 @@ import {
   Globe,
   Activity,
   CheckCircle2,
-  Monitor,
-  Smartphone,
-  Laptop,
   MessageSquare,
   Heart,
   Mail,
@@ -31,11 +28,6 @@ import {
   hasActiveDiscordActivity,
   transformPresence,
 } from "../lib/discord";
-import DiscordNameplateAnimation from "../components/DiscordNameplateAnimation";
-import {
-  getDiscordNameplateAnimationUrl,
-  getDiscordNameplateUrl,
-} from "../lib/discord-profile";
 import { getPhotos, type Photo } from "../lib/photos";
 import TimeWeather from "../components/TimeWeather";
 import Projects from "../components/Projects";
@@ -43,12 +35,9 @@ import { PageFooter } from "../components/PageFooter";
 import DiscordStatus from "../components/Misc/DiscordStatus.misc";
 import ActivityHistory from "../components/Misc/ActivityHistory";
 import GameDetailsModal from "../components/Misc/GameDetailsModal";
-import GuildDetailsModal from "../components/Misc/GuildDetailsModal";
-import Typewriter, { RotatingTypewriter } from "../components/Typewriter";
+import { RotatingTypewriter } from "../components/Typewriter";
 import { AdminBadge } from "../components/AdminBadge";
 import PanelWindowControls from "../components/PanelWindowControls";
-
-// Guestbook Message Type
 interface GuestbookMessage {
   id: string;
   name: string;
@@ -244,7 +233,6 @@ export default function Home({ photos }: { photos: Photo[] }) {
   }, []);
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [selectedGameName, setSelectedGameName] = useState<string | null>(null);
-  const [selectedGuildId, setSelectedGuildId] = useState<string | null>(null);
 
   // Update activity history when presence changes
   const serializedActivities = JSON.stringify(presence?.activities || []);
@@ -774,27 +762,6 @@ export default function Home({ photos }: { photos: Photo[] }) {
   // Custom Discord Banner Status evaluation (Type 4: Custom Status)
   const customStatus = presence?.activities?.find((act) => act.type === 4);
 
-  // Active Device Icon with color matching the status
-  const getDeviceIcon = () => {
-    if (!currentStatus || currentStatus === "offline") return null;
-
-    let colorClass = "text-neutral-400";
-    if (currentStatus === "online")
-      colorClass = "text-[#23a55a] fill-[#23a55a]/10";
-    else if (currentStatus === "idle")
-      colorClass = "text-[#f0b232] fill-[#f0b232]/10";
-    else if (currentStatus === "dnd")
-      colorClass = "text-[#f23f43] fill-[#f23f43]/10";
-
-    if (presence?.active_on_discord_desktop)
-      return <Monitor className={`h-4 w-4 shrink-0 ${colorClass}`} />;
-    if (presence?.active_on_discord_mobile)
-      return <Smartphone className={`h-4 w-4 shrink-0 ${colorClass}`} />;
-    if (presence?.active_on_discord_web)
-      return <Laptop className={`h-4 w-4 shrink-0 ${colorClass}`} />;
-    return null;
-  };
-
   // Avatar URL
   const avatarHash =
     profileData?.user?.avatar || (presence as any)?.discord_user?.avatar;
@@ -805,28 +772,9 @@ export default function Home({ photos }: { photos: Photo[] }) {
     ? `https://cdn.discordapp.com/avatars/${DISCORD_ID}/${avatarHash}.png?size=512`
     : `https://dcdn.dstn.to/avatars/${DISCORD_ID}`;
 
-  // Avatar Decoration
-  const decoData =
-    profileData?.user?.avatar_decoration_data ||
-    (presence as any)?.discord_user?.avatar_decoration_data;
-  const decoUrl = decoData?.asset
-    ? `https://cdn.discordapp.com/avatar-decoration-presets/${decoData.asset}.png`
-    : null;
-
-  // Primary Guild / Clan Tag
-  const primaryGuild =
-    profileData?.user?.primary_guild ||
-    profileData?.user?.clan ||
-    (presence as any)?.discord_user?.primary_guild ||
-    (presence as any)?.discord_user?.clan;
-
-  // Banner Style
   const hasTiktokConnection = profileData?.connected_accounts?.some(
     (acc) => acc.type === "tiktok"
   );
-  const nameplate = profileData?.user?.collectibles?.nameplate;
-  const nameplateUrl = getDiscordNameplateUrl(nameplate);
-  const nameplateAnimationUrl = getDiscordNameplateAnimationUrl(nameplate);
   const previousUsername =
     profileData?.legacy_username &&
     profileData.legacy_username !== profileData.user.username
@@ -856,154 +804,85 @@ export default function Home({ photos }: { photos: Photo[] }) {
         strategy="afterInteractive"
       />
 
-      <motion.div
-        className="discord-glass-panel profile-shell home-profile mb-8 flex flex-col"
-      >
-        <section className="home-scene-hero" aria-label="Yogyakarta live pixel scene">
-          <PanelWindowControls panelId="home-pixel-scene" label="Live pixel scene" className="home-scene-panel">
+      <motion.div className="home-profile">
+        <header className="home-intro">
+          <div className="home-intro-avatar">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={avatarUrl}
+              alt=""
+              width={64}
+              height={64}
+              draggable={false}
+            />
+            <span
+              className={`home-status-dot ${statusColorClass}`}
+              role="img"
+              aria-label={`Discord status: ${presenceLabel}`}
+              title={`Discord status: ${presenceLabel}`}
+            />
+          </div>
+          <div className="home-intro-copy">
+            <h1 id="home-title">
+              {profileData?.user?.global_name ||
+                profileData?.user?.username ||
+                "Abyan"}
+            </h1>
+            <p className="home-intro-role">
+              {!profileLoading ? (
+                <RotatingTypewriter
+                  texts={ROTATING_ROLES}
+                  speed={60}
+                  eraseSpeed={45}
+                  delayBetween={2000}
+                />
+              ) : (
+                "Student developer"
+              )}
+              <span className="home-location"> · Yogyakarta, Indonesia</span>
+            </p>
+            {customStatus && (customStatus.state || customStatus.emoji) && (
+              <p className="home-custom-status">
+                {customStatus.emoji &&
+                  (customStatus.emoji.id ? (
+                    <img
+                      src={`https://cdn.discordapp.com/emojis/${customStatus.emoji.id}.webp${customStatus.emoji.animated ? "?animated=true" : ""}`}
+                      alt={customStatus.emoji.name || "status-emoji"}
+                      width={14}
+                      height={14}
+                      className="h-3.5 w-3.5 shrink-0 object-contain"
+                      draggable={false}
+                    />
+                  ) : (
+                    <span className="shrink-0">{customStatus.emoji.name}</span>
+                  ))}
+                {customStatus.state && (
+                  <span className="truncate">{customStatus.state}</span>
+                )}
+              </p>
+            )}
+          </div>
+        </header>
+
+        <section className="home-scene-section" aria-label="Yogyakarta live pixel scene">
+          <PanelWindowControls
+            panelId="home-pixel-scene"
+            label="Live pixel scene"
+            className="home-scene-panel"
+          >
             <iframe
               src="/tugu-yogyakarta.html"
               title="Live pixel-art scene of Yogyakarta"
               width="1600"
               height="680"
               className="home-scene-frame"
-              loading="eager"
+              loading="lazy"
             />
           </PanelWindowControls>
-          <div className="home-scene-title">
-            <h1>
-              {profileData?.user?.global_name ||
-                profileData?.user?.username ||
-                "Abyan"}
-            </h1>
-            <p>Yogyakarta, Indonesia</p>
-          {customStatus && (customStatus.state || customStatus.emoji) && (
-            <p className="home-custom-status">
-              {customStatus.emoji &&
-                (customStatus.emoji.id ? (
-                  <img
-                    src={`https://cdn.discordapp.com/emojis/${customStatus.emoji.id}.webp${customStatus.emoji.animated ? "?animated=true" : ""}`}
-                    alt={customStatus.emoji.name || "status-emoji"}
-                    width={14}
-                    height={14}
-                    className="h-3.5 w-3.5 shrink-0 object-contain"
-                    draggable={false}
-                  />
-                ) : (
-                  <span className="shrink-0">{customStatus.emoji.name}</span>
-                ))}
-              {customStatus.state && (
-                <span className="truncate">{customStatus.state}</span>
-              )}
-            </p>
-          )}
-          </div>
         </section>
 
-        <div className="home-profile-body relative flex flex-col px-5 pb-6 pt-0 sm:px-8 sm:pb-8">
-          {/* Avatar placement */}
-          <div className="relative z-10 -mt-10 mb-3 w-fit">
-            <div className="relative h-20 w-20 rounded-full border-4 border-[var(--bg-primary)] bg-neutral-900">
-              <div className="h-full w-full overflow-hidden rounded-full">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={avatarUrl}
-                  alt="Avatar"
-                  width={80}
-                  height={80}
-                  className="h-full w-full object-cover"
-                  draggable={false}
-                />
-              </div>
-
-              {/* Avatar Decoration Overlay */}
-              {decoUrl && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={decoUrl}
-                  alt=""
-                  width={96}
-                  height={96}
-                  className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[120%] w-[120%] max-w-none pointer-events-none z-20 object-contain"
-                  draggable={false}
-                />
-              )}
-            </div>
-            {/* Status dot */}
-            <span
-              className={`absolute bottom-0 right-0 h-5 w-5 rounded-full border-4 border-[var(--bg-primary)] z-30 ${statusColorClass}`}
-            />
-          </div>
-
-          {/* User Display Name, Guild Tag, and Device line with Nameplate collectible background */}
-          <div className="profile-nameplate relative mb-2 flex min-h-[44px] w-full flex-wrap items-center justify-between gap-3">
-            {nameplateAnimationUrl && (
-              <DiscordNameplateAnimation
-                animationUrl={nameplateAnimationUrl}
-                posterUrl={nameplateUrl}
-                prefersReducedMotion={prefersReducedMotion}
-              />
-            )}
-            <div className="relative z-10 flex min-w-0 flex-col gap-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="break-words font-display text-3xl font-bold leading-tight tracking-tight text-[var(--discord-card-text)] sm:text-5xl">
-                  {profileData?.user?.global_name || profileData?.user?.username || "abyn"}
-                </h2>
-
-                {/* Guild Tag NBHD */}
-                {primaryGuild?.tag && (
-                  <button
-                    type="button"
-                    disabled={!primaryGuild.identity_guild_id}
-                    aria-haspopup="dialog"
-                    aria-expanded={selectedGuildId === primaryGuild.identity_guild_id}
-                    onClick={() => {
-                      if (primaryGuild.identity_guild_id) {
-                        setSelectedGuildId(primaryGuild.identity_guild_id);
-                      }
-                    }}
-                    className="inline-flex shrink-0 cursor-pointer select-none items-center gap-1 rounded border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] px-1 py-0.5 text-[9px] font-bold leading-none text-[var(--discord-card-text)] transition-colors hover:bg-[var(--discord-card-border)] disabled:cursor-not-allowed disabled:opacity-60"
-                    title={
-                      primaryGuild.identity_guild_id
-                        ? "Click to view server details"
-                        : "Server details are unavailable"
-                    }
-                  >
-                    {primaryGuild.badge && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={`https://cdn.discordapp.com/clan-badges/${primaryGuild.identity_guild_id}/${primaryGuild.badge}.png`}
-                        alt=""
-                        width={12}
-                        height={12}
-                        className="h-3 w-3 object-contain"
-                      />
-                    )}
-                    <span>{primaryGuild.tag}</span>
-                  </button>
-                )}
-              </div>
-              <div className="flex h-6 items-center text-xs text-[var(--discord-card-secondary)]">
-                {!profileLoading ? (
-                  <RotatingTypewriter
-                    texts={ROTATING_ROLES}
-                    speed={60}
-                    eraseSpeed={45}
-                    delayBetween={2000}
-                  />
-                ) : (
-                  <span className="h-2.5 w-24 animate-pulse rounded bg-white/5" />
-                )}
-              </div>
-            </div>
-
-            <div className="relative z-10 flex items-center gap-1.5 pr-2 sm:pr-3">
-              {getDeviceIcon()}
-            </div>
-          </div>
-
-          {/* Username & Badges row (Rendered OUTSIDE the Nameplate block to prevent clipping) */}
-          <div className="mb-4 flex items-center justify-between px-1">
+        <div className="home-profile-body flex flex-col">
+          <div className="home-profile-meta mb-4 flex items-center justify-between">
             <div className="flex select-none items-center gap-2 font-mono text-xs">
               <button
                 type="button"
@@ -1027,39 +906,6 @@ export default function Home({ photos }: { photos: Photo[] }) {
                 </span>
               ) : null}
             </div>
-
-            {/* Badges icons */}
-            {profileLoading ? (
-              <div className="flex items-center gap-1">
-                <div className="h-5 w-5 animate-pulse rounded bg-white/5" />
-                <div className="h-5 w-5 animate-pulse rounded bg-white/5" />
-              </div>
-            ) : profileData?.badges && profileData.badges.length > 0 ? (
-              <div className="flex items-center gap-1">
-                {profileData.badges.map((badge) => (
-                  <div
-                    key={badge.id}
-                    className="group relative shrink-0"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={`https://cdn.discordapp.com/badge-icons/${badge.icon}.png`}
-                      alt={badge.description}
-                      width={20}
-                      height={20}
-                      tabIndex={0}
-                      className="h-5 w-5 object-contain focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
-                    />
-                    <span
-                      role="tooltip"
-                      className="pointer-events-none absolute bottom-full right-0 z-50 mb-2 hidden w-max max-w-[calc(100vw-2rem)] whitespace-normal rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-2.5 text-xs text-[var(--text-secondary)] shadow-lg backdrop-blur-xl group-hover:block group-focus-within:block"
-                    >
-                      {badge.description}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : null}
           </div>
 
           {/* ABOUT ME SECTION */}
@@ -1411,7 +1257,7 @@ export default function Home({ photos }: { photos: Photo[] }) {
                     onChange={(e) => setGuestbookName(e.target.value)}
                     maxLength={35}
                     disabled={!!visitor}
-                    className="discord-glass-input mt-1 min-h-11 w-full rounded-lg px-3 py-2 text-sm text-[var(--text-primary)] disabled:opacity-50"
+                    className="home-input mt-1 min-h-11 w-full rounded-lg px-3 py-2 text-sm text-[var(--text-primary)] disabled:opacity-50"
                   />
                 </label>
                 <label className="block text-xs text-[var(--text-secondary)]">
@@ -1422,7 +1268,7 @@ export default function Home({ photos }: { photos: Photo[] }) {
                     value={guestbookMessage}
                     onChange={(e) => setGuestbookMessage(e.target.value)}
                     maxLength={280}
-                    className="discord-glass-input mt-1 w-full resize-y rounded-lg px-3 py-2 text-sm text-[var(--text-primary)]"
+                    className="home-input mt-1 w-full resize-y rounded-lg px-3 py-2 text-sm text-[var(--text-primary)]"
                   />
                 </label>
 
@@ -1827,15 +1673,6 @@ export default function Home({ photos }: { photos: Photo[] }) {
         )}
       </AnimatePresence>
 
-      {/* Guild Details Modal Overlay */}
-      <AnimatePresence>
-        {selectedGuildId && (
-          <GuildDetailsModal
-            guildId={selectedGuildId}
-            onClose={() => setSelectedGuildId(null)}
-          />
-        )}
-      </AnimatePresence>
     </motion.main>
   );
 }

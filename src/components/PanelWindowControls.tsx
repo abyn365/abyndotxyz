@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Maximize2, Minimize2, Minus } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Maximize2, Minimize2 } from "lucide-react";
 
 type PanelWindowControlsProps = {
   panelId: string;
@@ -14,67 +14,34 @@ export default function PanelWindowControls({
   children,
   className = "",
 }: PanelWindowControlsProps) {
-  const [mode, setMode] = useState<"normal" | "minimized" | "maximized">("normal");
-
-  useEffect(() => {
-    const saved = sessionStorage.getItem(`panel:${panelId}`);
-    if (saved === "minimized" || saved === "maximized") setMode(saved);
-  }, [panelId]);
-
-  useEffect(() => {
-    sessionStorage.setItem(`panel:${panelId}`, mode);
-  }, [mode, panelId]);
-
-  const restore = () => setMode("normal");
-
-  if (mode === "minimized") {
-    return (
-      <button
-        type="button"
-        className="panel-window-dock"
-        onClick={restore}
-        aria-label={`Restore ${label}`}
-      >
-        <span>{label}</span>
-        <Maximize2 aria-hidden="true" />
-      </button>
-    );
-  }
+  const [expanded, setExpanded] = useState(false);
+  const contentId = `${panelId}-content`;
 
   return (
     <div
-      className={`panel-window ${mode === "maximized" ? "panel-window--maximized" : ""} ${className}`}
+      className={`panel-window ${expanded ? "panel-window--expanded" : "panel-window--minimized"} ${className}`}
     >
-      <div className="panel-window-controls" role="group" aria-label={`${label} window controls`}>
+      <div className="panel-window__toolbar">
+        <span className="panel-window__label">{label}</span>
         <button
           type="button"
-          onClick={() => setMode("minimized")}
-          aria-label={`Minimize ${label}`}
-          title="Minimize"
+          className="panel-window__toggle"
+          onClick={() => setExpanded((value) => !value)}
+          aria-label={`${expanded ? "Minimize" : "Maximize"} ${label}`}
+          aria-expanded={expanded}
+          aria-controls={contentId}
+          title={`${expanded ? "Minimize" : "Maximize"} ${label}`}
         >
-          <Minus aria-hidden="true" />
-        </button>
-        {mode === "normal" ? (
-          <button
-            type="button"
-            onClick={() => setMode("maximized")}
-            aria-label={`Maximize ${label}`}
-            title="Maximize"
-          >
-            <Maximize2 aria-hidden="true" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={restore}
-            aria-label={`Restore ${label}`}
-            title="Restore"
-          >
+          {expanded ? (
             <Minimize2 aria-hidden="true" />
-          </button>
-        )}
+          ) : (
+            <Maximize2 aria-hidden="true" />
+          )}
+        </button>
       </div>
-      {children}
+      <div id={contentId} className="panel-window__content" hidden={!expanded}>
+        {expanded ? children : null}
+      </div>
     </div>
   );
 }

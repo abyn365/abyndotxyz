@@ -1,8 +1,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { Activity, Disc3, ExternalLink, Music } from "lucide-react";
-import { useTheme } from "../ThemeProvider";
 
 import { DISCORD_ID } from "../../lib/discord";
 import { getTimestampProgress } from "../../lib/discord-progress";
@@ -156,9 +155,10 @@ const toStatusData = (presence: LanyardPresence): StatusData => {
 const Visualizer = ({ isPlaying }: { isPlaying: boolean }) => {
   const [barHeights, setBarHeights] = useState<number[]>([38, 64, 48]);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const prefersReducedMotion = useReducedMotion();
 
   useEffect(() => {
-    if (isPlaying) {
+    if (isPlaying && !prefersReducedMotion) {
       intervalRef.current = setInterval(() => {
         setBarHeights([0, 0, 0].map(() => Math.random() * 68 + 24));
       }, 160);
@@ -170,7 +170,7 @@ const Visualizer = ({ isPlaying }: { isPlaying: boolean }) => {
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
-  }, [isPlaying]);
+  }, [isPlaying, prefersReducedMotion]);
 
   return (
     <div className="flex h-3 items-end gap-[2px]" aria-hidden="true">
@@ -180,8 +180,11 @@ const Visualizer = ({ isPlaying }: { isPlaying: boolean }) => {
           className={`w-[2px] rounded-full ${
             isPlaying ? "bg-[var(--accent)]" : "bg-[var(--card-border)]"
           }`}
-          animate={{ height: `${height}%` }}
-          transition={{ duration: 0.15, ease: "easeOut" }}
+          animate={{ height: prefersReducedMotion ? "52%" : `${height}%` }}
+          transition={{
+            duration: prefersReducedMotion ? 0 : 0.15,
+            ease: "easeOut",
+          }}
         />
       ))}
     </div>
@@ -249,7 +252,7 @@ const ActionChip = ({
   href?: string | null;
 }) => {
   const classes =
-    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--hover-bg)]";
+    "inline-flex min-h-11 items-center gap-1.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]";
 
   if (href) {
     return (
@@ -258,7 +261,6 @@ const ActionChip = ({
         target="_blank"
         rel="noopener noreferrer"
         className={classes}
-        style={{ borderColor: "var(--card-border)" }}
       >
         {icon}
         {children}
@@ -267,22 +269,17 @@ const ActionChip = ({
   }
 
   return (
-    <span className={classes} style={{ borderColor: "var(--card-border)" }}>
-      {icon}
-      {children}
-    </span>
+    <span className={classes}>{icon}{children}</span>
   );
 };
 
 const ActivityPanel = ({
   activity,
   activeDevice,
-  theme,
   now,
 }: {
   activity: NonNullable<StatusData["activity"]>;
   activeDevice: string | null | undefined;
-  theme: "light" | "dark";
   now: number;
 }) => {
   const rawTextParts = [activity.details, activity.state, activity.smallText]
@@ -348,16 +345,10 @@ const ActivityPanel = ({
   );
   const description = descriptionParts.length
     ? descriptionParts.join(" · ")
-    : "Available Discord activity";
-
-  const overlayClass =
-    theme === "dark"
-      ? "pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.015),transparent_40%)]"
-      : "pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(0,0,0,0.015),transparent_40%)]";
+    : "Activity details are not available.";
 
   return (
     <div className="relative flex h-full flex-col justify-between overflow-hidden px-1 py-1 sm:px-2 sm:py-2">
-      <div className={overlayClass} />
       <div className="relative grid h-full items-center gap-3 [grid-template-columns:auto_minmax(0,1fr)]">
         <div className="relative shrink-0">
           {activity.image ? (
@@ -396,7 +387,7 @@ const ActivityPanel = ({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
             <ActionChip icon={<Activity className="h-3 w-3 text-[var(--text-secondary)]" />}>
-              Discord activity
+              Activity
             </ActionChip>
             {activeDevice ? (
               <ActionChip icon={null}>{activeDevice}</ActionChip>
@@ -444,11 +435,9 @@ const ActivityPanel = ({
 const SpotifyPanel = ({
   spotify,
   now,
-  theme,
 }: {
   spotify: NonNullable<StatusData["spotify"]>;
   now: number;
-  theme: "light" | "dark";
 }) => {
   const spotifyUrl =
     spotify.spotifyUrl ||
@@ -459,14 +448,8 @@ const SpotifyPanel = ({
     spotify.timestamps?.end,
     now
   );
-  const overlayClass =
-    theme === "dark"
-      ? "pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(255,255,255,0.015),transparent_40%)]"
-      : "pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(0,0,0,0.015),transparent_40%)]";
-
   return (
     <div className="relative flex h-full flex-col justify-between overflow-hidden px-1 py-1 sm:px-2 sm:py-2">
-      <div className={overlayClass} />
       <div className="relative grid h-full items-center gap-3 [grid-template-columns:auto_minmax(0,1fr)]">
         <div className="relative shrink-0">
           <div className="relative h-14 w-14 overflow-hidden rounded-xl border border-[var(--card-border)] shadow-md sm:h-16 sm:w-16">
@@ -549,7 +532,7 @@ const DiscordStatus = ({
   presenceState?: "connecting" | "live" | "stale" | "unavailable";
   presenceUpdatedAt?: number | null;
 }) => {
-  const { theme } = useTheme();
+  const prefersReducedMotion = useReducedMotion();
   const [fetchedStatus, setFetchedStatus] = useState<StatusData | null>(null);
   const [fetchedLoading, setFetchedLoading] = useState(true);
   const [now, setNow] = useState(0);
@@ -678,23 +661,25 @@ const DiscordStatus = ({
     : null;
 
   return (
-    <div className="w-full" style={{ perspective: "1000px" }}>
+    <div className="w-full">
       <motion.div
         className={
           hasActivity && hasSpotify
             ? "grid gap-2 md:grid-cols-2 md:items-stretch"
             : "grid gap-2"
         }
-        initial={{ opacity: 0, y: 8 }}
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, ease: "easeOut" }}
+        transition={{
+          duration: prefersReducedMotion ? 0 : 0.35,
+          ease: "easeOut",
+        }}
       >
         {multipleActivities.map((activity, index) => (
           <ActivityPanel
             key={`${activity.type ?? "activity"}:${activity.name}:${index}`}
             activity={activity}
             activeDevice={status?.activeDevice}
-            theme={theme}
             now={now}
           />
         ))}
@@ -703,7 +688,6 @@ const DiscordStatus = ({
           <SpotifyPanel
             spotify={status!.spotify!}
             now={now}
-            theme={theme}
           />
         ) : null}
 
@@ -711,7 +695,7 @@ const DiscordStatus = ({
           <div className="px-1 py-2">
             <div className="flex items-center gap-2 text-[var(--text-secondary)]">
               <Activity className="h-4 w-4 text-[var(--text-secondary)]" />
-              <span className="text-sm font-medium">Discord activity</span>
+              <span className="text-sm font-medium">Current activity</span>
             </div>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">
               {presenceState === "unavailable"

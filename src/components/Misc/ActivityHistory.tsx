@@ -37,7 +37,6 @@ export default function ActivityHistory({ onOpenDetails }: ActivityHistoryProps)
     return null;
   }
 
-  // Collapsed view showing the stacked cards deck
   if (!isExpanded) {
     const act = data.activities[0];
     const iconUrl = act.applicationId
@@ -53,7 +52,7 @@ export default function ActivityHistory({ onOpenDetails }: ActivityHistoryProps)
           {data.activities.length > 1 && (
             <button
               onClick={() => setIsExpanded(true)}
-              className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-[var(--accent)] hover:underline select-none"
+              className="inline-flex min-h-11 items-center gap-1 px-2 font-mono text-[9px] uppercase tracking-wider text-[var(--accent)] hover:underline select-none"
             >
               Show all ({data.activities.length}) <ChevronDown className="h-3 w-3" />
             </button>
@@ -63,14 +62,7 @@ export default function ActivityHistory({ onOpenDetails }: ActivityHistoryProps)
         <div className="relative mb-4">
           {/* Main Card */}
           <div
-            onClick={() => {
-              if (data.activities.length > 1) {
-                setIsExpanded(true);
-              }
-            }}
-            className={`relative z-10 flex items-center gap-4 overflow-hidden rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] p-4 text-left transition-all backdrop-blur-md ${
-              data.activities.length > 1 ? "cursor-pointer hover:bg-[rgba(255,255,255,0.02)] active:scale-[0.995]" : ""
-            }`}
+            className="activity-history-entry relative z-10 flex items-center gap-4 overflow-hidden rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] p-4 text-left transition-all"
           >
             {/* App Icon */}
             <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-[var(--discord-card-border)] bg-[#1e1f22] flex items-center justify-center">
@@ -121,11 +113,10 @@ export default function ActivityHistory({ onOpenDetails }: ActivityHistoryProps)
 
               {act.applicationId && (
                 <button
-                  onClick={(e) => {
-                    e.stopPropagation(); // Prevent card expansion when details is clicked
+                  onClick={() => {
                     onOpenDetails(act.applicationId!, act.name);
                   }}
-                  className="mt-2 inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-[var(--accent)] hover:underline"
+                  className="mt-2 inline-flex min-h-11 items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-[var(--accent)] hover:underline"
                 >
                   Open details
                 </button>
@@ -137,9 +128,9 @@ export default function ActivityHistory({ onOpenDetails }: ActivityHistoryProps)
           {data.activities.length > 1 && (
             <>
               {/* Middle card outline */}
-              <div className="absolute inset-0 z-0 rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-bg)] shadow-sm pointer-events-none transform translate-y-1.5 scale-[0.98] backdrop-blur-sm" />
+              <div className="activity-history-deck absolute inset-0 z-0 rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-bg)] shadow-sm pointer-events-none transform translate-y-1.5 scale-[0.98] backdrop-blur-sm" />
               {/* Back card outline */}
-              <div className="absolute inset-0 -z-10 rounded-lg border border-[var(--discord-card-border)]/40 bg-[var(--discord-card-bg)] shadow-sm pointer-events-none transform translate-y-3 scale-[0.96] backdrop-blur-sm" />
+              <div className="activity-history-deck absolute inset-0 -z-10 rounded-lg border border-[var(--discord-card-border)]/40 bg-[var(--discord-card-bg)] shadow-sm pointer-events-none transform translate-y-3 scale-[0.96] backdrop-blur-sm" />
             </>
           )}
         </div>
@@ -156,7 +147,7 @@ export default function ActivityHistory({ onOpenDetails }: ActivityHistoryProps)
         </h3>
         <button
           onClick={() => setIsExpanded(false)}
-          className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-[var(--accent)] hover:underline select-none"
+          className="inline-flex min-h-11 items-center gap-1 px-2 font-mono text-[9px] uppercase tracking-wider text-[var(--accent)] hover:underline select-none"
         >
           Collapse <ChevronUp className="h-3 w-3" />
         </button>
@@ -171,7 +162,7 @@ export default function ActivityHistory({ onOpenDetails }: ActivityHistoryProps)
           return (
             <div
               key={`${act.name}-${index}`}
-              className="relative flex items-center gap-4 overflow-hidden rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] p-4 text-left transition-all hover:bg-[rgba(255,255,255,0.02)] backdrop-blur-md"
+              className="activity-history-entry relative flex items-center gap-4 overflow-hidden rounded-lg border border-[var(--discord-card-border)] bg-[var(--discord-card-muted)] p-4 text-left transition-all"
             >
               {/* App Icon */}
               <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-[var(--discord-card-border)] bg-[#1e1f22] flex items-center justify-center">
@@ -225,7 +216,7 @@ export default function ActivityHistory({ onOpenDetails }: ActivityHistoryProps)
                 {act.applicationId && (
                   <button
                     onClick={() => onOpenDetails(act.applicationId!, act.name)}
-                    className="mt-2 inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-[var(--accent)] hover:underline"
+                    className="mt-2 inline-flex min-h-11 items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-[var(--accent)] hover:underline"
                   >
                     Open details
                   </button>
