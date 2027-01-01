@@ -99,9 +99,9 @@ export default function BlogIndex({ posts: initialPosts }: { posts?: BlogPost[] 
         initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: prefersReducedMotion ? 0 : 0.28 }}
-        className="relative min-h-screen pb-16"
+        className="blog-index-page relative min-h-screen pb-16"
       >
-        <div className="mx-auto max-w-3xl px-4 pt-12 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-6xl px-4 pt-12 sm:px-6 lg:px-8">
           <div className="mb-10 space-y-3">
             <h1 className="font-display text-4xl font-black tracking-tight text-[var(--text-primary)] sm:text-5xl">
               Writing

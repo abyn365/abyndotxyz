@@ -21,14 +21,14 @@ class MyDocument extends Document {
 
   render() {
     return (
-      <Html lang="en" className="dark">
+      <Html lang="en">
         <Head>
           <link rel="apple-touch-icon" sizes="180x180" href="/apple-icon.png" />
           <link rel="icon" type="image/svg+xml" href="/icon0.svg" />
           <link rel="icon" type="image/png" sizes="32x32" href="/icon1.png" />
           <link rel="alternate icon" href="/favicon.ico" />
           <link rel="manifest" href="/manifest.json" />
-          <meta name="theme-color" content="#000000" />
+          <meta name="theme-color" content="#f1eee5" />
         </Head>
         <body>
           <Main />
