@@ -1,10 +1,10 @@
 # Design direction
 
-Reading this as: a personal site for friends, readers, and collaborators, in a quiet, text-led editorial style informed by the supplied Phin reference, dial ENERGY 2 / RHYTHM 2 / MOTION 2.
+Reading this as: a personal site for friends, readers, and collaborators, in a quiet, text-led editorial style informed by broad cues from the supplied Phin reference, not a reproduction, dial ENERGY 2 / RHYTHM 2 / MOTION 2.
 
-- Palette: black, warm white, and accessible grey follow the reference; the live pixel scene supplies the only strong color.
+- Palette: black, warm white, and accessible grey keep the site frame quiet; authored artwork and semantic activity data retain their real colors.
 - Typography: Jost stays because it is already bundled and gives the site a recognizable voice without sacrificing body readability.
-- Layout: a compact profile introduction leads into the wide live scene, then a narrower reading column for activity, projects, and the guestbook.
+- Layout: the profile and scene share a centered frame; bio and data sections use narrow label/content rails, while photos widen again to give images room.
 - Content: existing profile data, live activity, socials, projects, photos, and guestbook remain; Discord provides data and links but no longer defines the visual system.
 - Reading time: estimate from each post's actual Markdown content at about 200 words per minute; do not store or invent a fixed estimate.
 - Surfaces: mostly open space and fine dividers keep text primary; restrained rounding belongs to the live scene and photo thumbnails.

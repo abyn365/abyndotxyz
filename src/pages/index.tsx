@@ -881,7 +881,7 @@ export default function Home({ photos }: { photos: Photo[] }) {
           </PanelWindowControls>
         </section>
 
-        <div className="home-profile-body flex flex-col">
+        <div className="home-profile-body">
           <div className="home-profile-meta mb-4 flex items-center justify-between">
             <div className="flex select-none items-center gap-2 font-mono text-xs">
               <button
@@ -1030,7 +1030,7 @@ export default function Home({ photos }: { photos: Photo[] }) {
         </div>
       </motion.div>
 
-      <div>
+      <div className="home-story">
       <nav className="home-tabs" aria-label="Profile sections">
         <a href="#now-playing">Activity</a>
         <a href="#projects">Projects</a>
@@ -1038,7 +1038,7 @@ export default function Home({ photos }: { photos: Photo[] }) {
       </nav>
 
       <div className="home-sections">
-          <section id="now-playing" className="home-section space-y-4 scroll-mt-24">
+          <section id="now-playing" className="home-section home-section--editorial space-y-4 scroll-mt-24">
             <div className="flex items-center justify-between border-b border-[var(--discord-card-border)] pb-1">
               <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--discord-card-secondary)]">
                 <Activity className="h-3.5 w-3.5 text-[var(--discord-card-secondary)]" /> Current
@@ -1093,7 +1093,7 @@ export default function Home({ photos }: { photos: Photo[] }) {
             </div>
           </section>
 
-          <section id="projects" className="home-section space-y-4 scroll-mt-24">
+          <section id="projects" className="home-section home-section--editorial space-y-4 scroll-mt-24">
             <div className="border-b border-white/5 pb-1">
               <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-400">
                 GitHub Contributions

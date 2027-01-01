@@ -39,6 +39,7 @@ yarn-error.log*
 
 # local reference material
 /phin.jp refference folder read readme/
+/.antislop-pixel/phin-reference-*/
 
 # generated TypeScript build info
 *.tsbuildinfo
