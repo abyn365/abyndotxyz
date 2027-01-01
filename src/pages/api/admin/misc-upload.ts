@@ -74,6 +74,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       endpoint: HUGGING_FACE_ENDPOINT,
       region: "us-east-1",
       forcePathStyle: true,
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
       credentials: { accessKeyId, secretAccessKey },
     });
     await client.send(new PutObjectCommand({
@@ -89,6 +91,21 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
   } catch (error) {
     console.error(`Miscellaneous upload to ${target} failed:`, error);
+    if (target === "huggingface") {
+      const errorName = error instanceof Error && /^[\w.-]+$/.test(error.name)
+        ? error.name
+        : "RequestError";
+      const metadata = error instanceof Error && "$metadata" in error
+        ? error.$metadata as { httpStatusCode?: unknown }
+        : undefined;
+      const status = typeof metadata?.httpStatusCode === "number"
+        ? `, HTTP ${metadata.httpStatusCode}`
+        : "";
+      return res.status(502).json({
+        success: false,
+        error: `Hugging Face S3 upload failed (${errorName}${status}). Check the generated S3 credentials have write access to ybnk/abyndotxyz.`,
+      });
+    }
     return res.status(500).json({ success: false, error: "Upload failed; check the storage configuration and try again." });
   }
 }

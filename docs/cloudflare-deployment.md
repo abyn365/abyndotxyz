@@ -53,7 +53,7 @@ The command:
 8. Deploys, sets newly supplied required Worker secrets, then offers optional integrations that are not already configured.
 9. Verifies that every active Worker version has the expected Turnstile site-key variable after deployment. For each selected optional integration, setup reuses a matching shell or local environment value when available. Otherwise it asks for a value, keeps it private while entering it, and stores it with Wrangler.
 
-The admin file library can upload miscellaneous files to Cloudflare R2 or the private Hugging Face bucket `ybnk/abyndotxyz`. Hugging Face uploads require the bucket's S3 access key and secret configured as the optional `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` Worker secrets. `hf auth login` is for the local CLI and does not authenticate the deployed Worker. The bucket is private; the uploader returns its `hf://` object path, not a public URL.
+The admin file library can upload miscellaneous files to Cloudflare R2 or the private Hugging Face bucket `ybnk/abyndotxyz`. Hugging Face uploads require S3 credentials generated from a Hugging Face access token with write permission; use the generated S3 access key ID and secret, not the token or the CLI login. Configure them as the optional `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` Worker secrets. The namespace-specific endpoint (`https://ybnk.s3.hf.co`) and path-style bucket addressing are configured in the Worker. The bucket is private; the uploader returns its `hf://` object path, not a public URL.
 
 On later updates, run `bun run deploy:setup:cloudflare` again. To replace the existing admin password, opt in explicitly:
 

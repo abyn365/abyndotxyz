@@ -891,8 +891,11 @@
   summary { cursor: pointer; }
   @media (max-width: 600px) {
     .admin-toolbar { align-items: center; gap: 8px; }
-    .admin-toolbar nav { flex: 1 1 100%; gap: 4px; }
-    .admin-toolbar > .quiet-action { margin-left: auto; }
+    .admin-toolbar nav { flex: 1 1 100%; min-width: 0; flex-wrap: nowrap; gap: 4px; overflow-x: auto; padding-bottom: 4px; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+    .admin-toolbar nav::-webkit-scrollbar { height: 3px; }
+    .admin-toolbar nav::-webkit-scrollbar-thumb { border-radius: 999px; background: #555; }
+    .admin-toolbar nav button { flex: 0 0 auto; min-height: 44px; scroll-snap-align: start; }
+    .admin-toolbar > .quiet-action { min-height: 44px; margin-left: auto; }
     .admin-section-heading { align-items: center; flex-wrap: wrap; gap: 8px; }
     .admin-section-heading > * { min-width: 0; }
     .photo-metadata-fields { grid-template-columns: 1fr; gap: 11px; }
@@ -903,7 +906,9 @@
     .photo-admin-list article > div:last-child { grid-column: 1 / -1; justify-self: end; }
     .edit-form { gap: 11px; padding: 12px; }
     .edit-form textarea.large-field { min-height: 200px; }
+    .text-button, .quiet-action { min-height: 44px; }
     .upload-preview img { width: 52px; height: 52px; flex-basis: 52px; }
+    .upload-result { align-items: flex-start; flex-direction: column; gap: 4px; }
     .ban-form { grid-template-columns: 1fr; }
   }
 </style>

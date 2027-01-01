@@ -223,6 +223,10 @@
     aria-label={text.viewPhoto}
     tabindex="-1"
     bind:this={viewerElement}
+    onclick={(event) => {
+      if (event.target instanceof Element && event.target.closest(".viewer-image, .viewer-actions")) return;
+      closePhoto();
+    }}
     ontouchstart={(event) => {
       if (event.touches.length === 1) touchStart = { x: event.touches[0].clientX, y: event.touches[0].clientY };
     }}
@@ -235,13 +239,22 @@
     }}
   >
     <div class="viewer-toolbar">
-      <div>
+      <span class="viewer-count" aria-live="polite">
+        {visiblePhotos.findIndex((photo) => photo.id === selected?.id) + 1} / {visiblePhotos.length}
+      </span>
+      <div class="viewer-actions">
         {#if visiblePhotos.length > 1}
-          <button class="quiet-button" aria-label={text.previousPhoto} onclick={() => navigatePhoto("right")}>←</button>
-          <button class="quiet-button" aria-label={text.nextPhoto} onclick={() => navigatePhoto("left")}>→</button>
+          <button class="viewer-action" aria-label={text.previousPhoto} onclick={() => navigatePhoto("right")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7" /></svg>
+          </button>
+          <button class="viewer-action" aria-label={text.nextPhoto} onclick={() => navigatePhoto("left")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5 7 7-7 7" /></svg>
+          </button>
         {/if}
         <PanelControls size={viewerSize} onChange={setViewerSize} />
-        <button class="quiet-button" aria-label={text.closeViewer} onclick={closePhoto}>×</button>
+        <button class="viewer-action" aria-label={text.closeViewer} onclick={closePhoto}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+        </button>
       </div>
     </div>
     <div class="viewer-content">
@@ -290,11 +303,20 @@
   .viewer-expanded { padding: 22px clamp(22px, 8vw, 120px); }
   .viewer-minimized { inset: auto 12px 12px auto; display: block; width: min(420px, calc(100vw - 24px)); padding: 0 12px; border: 1px solid var(--line); background: #090909; }
   .viewer-minimized .viewer-image { display: none; }
-  .viewer-toolbar { display: flex; justify-content: flex-end; align-items: center; gap: 20px; }
-  .viewer-toolbar > div { display: flex; gap: 8px; }
+  .viewer-toolbar { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; }
+  .viewer-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .viewer-actions { display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid #ffffff1c; border-radius: 999px; background: #101115c9; box-shadow: 0 8px 26px #0006; backdrop-filter: blur(12px); }
+  .viewer-action { display: grid; width: 44px; height: 44px; box-sizing: border-box; flex: 0 0 44px; place-items: center; padding: 0; border: 1px solid transparent; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; transition: background .16s ease, border-color .16s ease, color .16s ease; }
+  .viewer-action:hover { border-color: #ffffff24; background: #ffffff12; color: var(--ink); }
+  .viewer-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .viewer-action svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+  .viewer-actions :global(.panel-controls) { gap: 4px; }
+  .viewer-actions :global(.panel-controls button) { width: 44px; height: 44px; border-color: transparent; color: var(--muted); }
+  .viewer-actions :global(.panel-controls button:hover) { border-color: #ffffff24; background: #ffffff12; color: var(--ink); }
+  .viewer-actions :global(.panel-controls svg) { width: 18px; height: 18px; }
   .viewer-content { display: grid; min-height: 0; grid-template-rows: minmax(0, 1fr) auto; gap: 14px; overflow-y: auto; }
   .viewer-image { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
-  .viewer-details { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 8px 20px; width: min(100%, 760px); margin: 0 auto; padding: 0 0 12px; }
+  .viewer-details { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 8px 20px; width: min(100%, 760px); margin: 0 auto; padding: 12px 0 12px; border-top: 1px solid #ffffff16; }
   .viewer-details h2 { margin: 0; font-size: clamp(17px, 2.4vw, 22px); font-weight: 550; letter-spacing: -.025em; }
   .viewer-meta, .viewer-details > p { margin: 5px 0 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
   .viewer-details > p { grid-column: 1 / -1; margin-top: 0; }
@@ -302,5 +324,7 @@
   @media (max-width: 560px) {
     .viewer-details { grid-template-columns: 1fr; }
     .viewer-details > p { grid-column: auto; }
+    .viewer-actions { gap: 2px; padding: 3px; }
+    .viewer-action, .viewer-actions :global(.panel-controls button) { width: 40px; height: 40px; flex-basis: 40px; }
   }
 </style>
