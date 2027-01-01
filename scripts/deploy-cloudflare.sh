@@ -138,6 +138,17 @@ if worker_has_secret TURNSTILE_SECRET_KEY; then
   echo "Keeping existing Worker secret TURNSTILE_SECRET_KEY."
 else
   if [[ -z "${TURNSTILE_SECRET_KEY:-}" ]]; then
+    for env_file in .env.local .env; do
+      if [[ -f "$env_file" ]]; then
+        TURNSTILE_SECRET_KEY="$(
+          unset TURNSTILE_SECRET_KEY
+          bun --env-file="$env_file" -e 'process.stdout.write(process.env.TURNSTILE_SECRET_KEY ?? "")'
+        )"
+        [[ -n "$TURNSTILE_SECRET_KEY" ]] && break
+      fi
+    done
+  fi
+  if [[ -z "${TURNSTILE_SECRET_KEY:-}" ]]; then
     read -r -s -p "Turnstile secret key: " TURNSTILE_SECRET_KEY
     printf '\n'
   fi
