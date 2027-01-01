@@ -1,29 +1,38 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { getContext } from "svelte";
   import { page } from "$app/state";
+  import { copy, type SiteLocaleContext } from "#lib/i18n";
   import { parseMarkdown } from "../../../lib/markdown";
   import VisitorAccess from "#lib/VisitorAccess.svelte";
 
-  interface BlogComment {
-    id: string;
-    username: string;
+  let post = $state<{
+    title: string;
+    description: string;
     content: string;
+    translations?: { id?: { title?: string; description?: string; content?: string } };
+    coverImage?: string;
     createdAt: number;
-  }
-
-  let post = $state<{ title: string; description: string; content: string; createdAt: number } | null>(null);
-  let comments = $state<BlogComment[]>([]);
+  } | null>(null);
+  const locale = getContext<SiteLocaleContext>("site-locale");
+  let text = $derived(copy[locale.state.language]);
+  let localizedPost = $derived(post ? {
+    ...post,
+    title: locale.state.language === "id" ? post.translations?.id?.title || post.title : post.title,
+    description: locale.state.language === "id" ? post.translations?.id?.description || post.description : post.description,
+    content: locale.state.language === "id" ? post.translations?.id?.content || post.content : post.content,
+  } : null);
   let likes = $state<string[]>([]);
   let isLoading = $state(true);
   let error = $state("");
   let visitor = $state<{ username: string } | null>(null);
   let csrfToken = $state("");
-  let comment = $state("");
+  let textSize = $state(16);
   let actionMessage = $state("");
   let actionBusy = $state(false);
-  let renderedContent = $derived(post ? parseMarkdown(post.content) : "");
+  let renderedContent = $derived(localizedPost ? parseMarkdown(localizedPost.content) : "");
   let headings = $derived(
-    (post?.content.match(/^#{1,4}\s+.+$/gm) || []).map((line) => {
+    (localizedPost?.content.match(/^#{1,4}\s+.+$/gm) || []).map((line) => {
       const text = line.replace(/^#{1,4}\s+/, "").replace(/[*_`]/g, "");
       const id = text.toLowerCase().replace(/<[^>]*>/g, "").replace(/[^a-z0-9\s-]/g, "").replace(/\s+/g, "-").replace(/-+/g, "-").trim();
       return { text, id };
@@ -32,6 +41,10 @@
 
   onMount(() => {
     let active = true;
+    const savedTextSize = Number(localStorage.getItem("blog-text-size"));
+    if (Number.isFinite(savedTextSize) && savedTextSize >= 14 && savedTextSize <= 24) {
+      textSize = savedTextSize;
+    }
     const slug = page.params.slug ?? "";
     const load = async () => {
       try {
@@ -41,7 +54,6 @@
         const data = await postResponse.json();
         if (!active) return;
         post = data.post;
-        comments = data.comments || [];
         likes = data.likes || [];
         if (window.location.hash) {
           const hash = window.location.hash.slice(1);
@@ -56,7 +68,7 @@
         }
       } catch (cause) {
         console.error("Could not load blog post:", cause);
-        if (active) error = cause instanceof Error && cause.message === "not-found" ? "This post could not be found." : "This post is temporarily unavailable.";
+        if (active) error = cause instanceof Error && cause.message === "not-found" ? text.postNotFound : text.postUnavailable;
       } finally {
         if (active) isLoading = false;
       }
@@ -67,7 +79,7 @@
 
   async function toggleLike() {
     if (!visitor || !csrfToken) {
-      actionMessage = "Sign in to like this post.";
+      actionMessage = text.signInToLike;
       return;
     }
     actionBusy = true;
@@ -79,115 +91,86 @@
         body: JSON.stringify({ slug: page.params.slug }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not update like.");
+      if (!response.ok) throw new Error(data.error || text.couldNotLike);
       likes = data.likes || [];
     } catch (cause) {
-      actionMessage = cause instanceof Error ? cause.message : "Could not update like.";
+      actionMessage = cause instanceof Error ? cause.message : text.couldNotLike;
     } finally {
       actionBusy = false;
     }
   }
 
-  async function addComment(event: SubmitEvent) {
-    event.preventDefault();
-    if (!visitor || !csrfToken || !comment.trim()) return;
-    actionBusy = true;
-    actionMessage = "";
-    try {
-      const response = await fetch("/api/blog/comment", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-csrf-token": csrfToken },
-        body: JSON.stringify({ slug: page.params.slug, content: comment }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not post comment.");
-      comments = [...comments, data.comment];
-      comment = "";
-    } catch (cause) {
-      actionMessage = cause instanceof Error ? cause.message : "Could not post comment.";
-    } finally {
-      actionBusy = false;
-    }
+  function updateTextSize(event: Event) {
+    textSize = Number((event.currentTarget as HTMLInputElement).value);
+    localStorage.setItem("blog-text-size", String(textSize));
   }
 </script>
 
 <svelte:head>
-  <title>{post?.title || "Writing"} — Abyan</title>
-  {#if post?.description}<meta name="description" content={post.description} />{/if}
+  <title>{localizedPost?.title || text.blogTitle} — Abyan</title>
+  {#if localizedPost?.description}<meta name="description" content={localizedPost.description} />{/if}
 </svelte:head>
 
 <article class="article">
-  <a class="back-link" href="/blog">← All writing</a>
+  <a class="back-link" href="/blog">{text.backToWriting}</a>
   {#if isLoading}
-    <p class="muted">Loading post…</p>
+    <p class="muted">{text.loadingPost}</p>
   {:else if error}
-    <section class="page-intro"><p class="eyebrow">Writing</p><h1>{error}</h1></section>
-  {:else if post}
+    <section class="page-intro"><p class="eyebrow">{text.blogTitle}</p><h1>{error}</h1></section>
+  {:else if localizedPost}
     <header class="article-header">
-      <p class="eyebrow">{new Date(post.createdAt).toLocaleDateString("en", { year: "numeric", month: "long", day: "numeric" })}</p>
-      <h1>{post.title}</h1>
-      <p class="article-deck">{post.description}</p>
+      <p class="eyebrow">{new Date(localizedPost.createdAt).toLocaleDateString(locale.state.language === "id" ? "id-ID" : "en-US", { year: "numeric", month: "long", day: "numeric" })}</p>
+      <h1>{localizedPost.title}</h1>
+      <p class="article-deck">{localizedPost.description}</p>
+      {#if localizedPost.coverImage}<img class="article-cover" src={localizedPost.coverImage} alt="" fetchpriority="high" />{/if}
     </header>
-    {#if headings.length > 1}
+    <div class="reading-tools">
+      <label for="article-text-size">{text.textSize}</label>
+      <input id="article-text-size" type="range" min="14" max="24" step="1" value={textSize} oninput={updateTextSize} aria-valuetext={`${textSize} pixels`} />
+    </div>
+    {#if headings.length > 0}
       <nav class="contents" aria-label="On this page">
-        <p class="eyebrow">On this page</p>
+        <p class="eyebrow">{text.onThisPage}</p>
         {#each headings as heading}
           <a href="#{heading.id}">{heading.text}</a>
         {/each}
       </nav>
     {/if}
-    <div class="article-body">{@html renderedContent}</div>
-    <section class="discussion" aria-labelledby="discussion-title">
+    <div class="article-body" style={`--article-font-size:${textSize}px`}>{@html renderedContent}</div>
+    <section class="article-actions" aria-label="Post reactions">
       <div class="section-heading">
-        <h2 id="discussion-title">Conversation</h2>
-        <button class="quiet-action" onclick={toggleLike} disabled={actionBusy} aria-label="Like this post">
-          {likes.length} {likes.length === 1 ? "like" : "likes"}
+        <h2>{text.appreciatePost}</h2>
+        <button class="quiet-action" onclick={toggleLike} disabled={actionBusy} aria-label={text.like}>
+          {likes.length} {likes.length === 1 ? text.like : text.likes}
         </button>
       </div>
-      {#if visitor}
-        <form onsubmit={addComment}>
-          <label for="comment">Leave a note as {visitor.username}</label>
-          <textarea id="comment" bind:value={comment} maxlength="500" required></textarea>
-          <button class="text-button" disabled={actionBusy || !comment.trim()}>Post note ↗</button>
-        </form>
-      {/if}
       <VisitorAccess onSession={(session) => {
         visitor = session ? { username: session.username } : null;
         csrfToken = session?.csrfToken || "";
       }} />
       {#if actionMessage}<p role="status" class="muted">{actionMessage}</p>{/if}
-      {#each comments as entry}
-        <article class="comment">
-          <p class="eyebrow">{entry.username} · {new Date(entry.createdAt).toLocaleDateString()}</p>
-          <p>{entry.content}</p>
-        </article>
-      {/each}
     </section>
   {/if}
 </article>
 
 <style>
   .article { padding-top: 34px; }
-  .back-link { color: var(--muted); font-size: 12px; text-decoration: none; }
+  .back-link { color: var(--muted); font-size: 12px; }
   .article-header { max-width: 700px; padding: 44px 0 35px; }
   .article-header h1 { font-size: clamp(34px, 6vw, 52px); }
   .article-deck { color: var(--muted); font-size: 17px; line-height: 1.6; }
+  .article-cover { display: block; width: min(100%, 700px); max-height: 420px; margin-top: 26px; object-fit: cover; background: var(--line); }
+  .reading-tools { display: flex; align-items: center; gap: 12px; width: min(100%, 560px); margin: 0 0 18px; color: var(--muted); font-size: 11px; }
+  .reading-tools input { width: min(160px, 42vw); accent-color: var(--accent); }
   .contents { display: grid; gap: 9px; width: min(100%, 560px); margin: 0 0 40px; padding: 20px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   .contents .eyebrow { margin: 0; }
-  .contents a { color: var(--muted); font-size: 13px; text-decoration: none; }
-  .article-body { max-width: 690px; color: #d3d2cf; font-size: 15px; line-height: 1.85; overflow-wrap: anywhere; }
+  .contents a { color: var(--muted); font-size: 13px; }
+  .article-body { max-width: 690px; color: #d3d2cf; font-size: var(--article-font-size); line-height: 1.85; overflow-wrap: anywhere; }
   .article-body :global(h1), .article-body :global(h2), .article-body :global(h3), .article-body :global(h4) { margin: 1.8em 0 .65em; color: var(--ink); font-size: 1.25em; font-weight: 570; letter-spacing: -.025em; scroll-margin-top: 5rem; }
   .article-body :global(p) { margin: 0 0 1.2em; }
   .article-body :global(a) { color: var(--accent); }
   .article-body :global(img) { max-width: 100%; height: auto; }
   .article-body :global(pre), .article-body :global(code) { overflow-x: auto; }
-  .discussion { max-width: 690px; margin-top: 58px; padding-top: 24px; border-top: 1px solid var(--line); }
-  .quiet-action, .text-button { padding: 7px 0; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 12px; }
-  .text-button { margin-top: 8px; color: var(--ink); }
-  .discussion form { display: grid; padding-bottom: 20px; }
-  .discussion label { margin-bottom: 8px; color: var(--muted); font-size: 12px; }
-  .discussion textarea { min-height: 90px; padding: 10px; border: 1px solid var(--line); background: #101010; color: var(--ink); resize: vertical; }
-  .comment { padding: 17px 0; border-top: 1px solid var(--line); }
-  .comment .eyebrow { margin-bottom: 6px; }
-  .comment p:last-child { margin-bottom: 0; white-space: pre-wrap; }
+  .article-actions { max-width: 690px; margin-top: 58px; padding-top: 24px; border-top: 1px solid var(--line); }
+  .quiet-action { padding: 7px 0; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 12px; }
 </style>

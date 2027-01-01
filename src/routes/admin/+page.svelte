@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import TurnstileWidget from "#lib/TurnstileWidget.svelte";
+  import { encodeBase64 } from "#lib/file-base64";
+  import { getImageUploadError, IMAGE_UPLOAD_ACCEPT } from "#lib/image-upload";
 
   type Tab = "writing" | "photos" | "community" | "settings";
   interface Post {
@@ -11,7 +13,11 @@
     coverImage?: string;
     published: boolean;
     tags?: string[];
+    translations?: { id?: { title?: string; description?: string; content?: string } };
     createdAt: number;
+  }
+  interface PostDraft extends Post {
+    translations: { id: { title: string; description: string; content: string } };
   }
   interface Photo {
     id: string;
@@ -20,16 +26,15 @@
     aspectRatio: number;
     album?: string;
     tags?: string[];
-    music?: { videoId?: string; title: string; artist: string; artworkUrl?: string; sourceUrl?: string; startMs?: number } | null;
-  }
-  interface MusicTrack {
-    videoId: string;
-    title: string;
-    artist: string;
-    thumbnail: string;
-    duration: string;
   }
   interface Album { slug: string; name: string; coverPhotoId?: string }
+  interface UploadResult {
+    fileName: string;
+    status: "queued" | "uploading" | "uploaded" | "failed" | "rejected";
+    url?: string;
+    error?: string;
+    useUrl: (url: string) => void;
+  }
 
   let authenticated = $state(false);
   let checking = $state(true);
@@ -52,7 +57,7 @@
   let securityData = $state<{ visits: Array<Record<string, unknown>>; bans: Array<Record<string, unknown>> }>({ visits: [], bans: [] });
   let banIp = $state("");
   let banReason = $state("");
-  let postDraft = $state<Post | null>(null);
+  let postDraft = $state<PostDraft | null>(null);
   let editingPostSlug = $state<string | null>(null);
   let photoDraft = $state({
     id: "",
@@ -61,19 +66,14 @@
     aspectRatio: "1",
     album: "",
     tags: "",
-    musicTitle: "",
-    musicArtist: "",
-    musicArtwork: "",
-    musicVideoId: "",
-    musicUrl: "",
-    musicStart: "0",
   });
   let albumDraft = $state({ slug: "", name: "", coverPhotoId: "" });
   let showAlbumForm = $state(false);
   let showPhotoForm = $state(false);
-  let musicSearchQuery = $state("");
-  let musicResults = $state<MusicTrack[]>([]);
-  let musicSearchBusy = $state(false);
+  let uploaderDragging = $state(false);
+  let uploaderResults = $state<UploadResult[]>([]);
+  let uploadValidCount = $derived(uploaderResults.filter((result) => result.status !== "rejected").length);
+  let uploadCompletedCount = $derived(uploaderResults.filter((result) => ["uploaded", "failed"].includes(result.status)).length);
 
   onMount(() => {
     void checkAuth();
@@ -180,8 +180,22 @@
 
   function editPost(post?: Post) {
     editingPostSlug = post?.slug || null;
-    postDraft = post ? { ...post, tags: [...(post.tags || [])] } : {
-      slug: "", title: "", description: "", content: "", published: false, tags: [], createdAt: Date.now(),
+    postDraft = {
+      slug: post?.slug || "",
+      title: post?.title || "",
+      description: post?.description || "",
+      content: post?.content || "",
+      coverImage: post?.coverImage,
+      published: post?.published || false,
+      tags: [...(post?.tags || [])],
+      translations: {
+        id: {
+          title: post?.translations?.id?.title || "",
+          description: post?.translations?.id?.description || "",
+          content: post?.translations?.id?.content || "",
+        },
+      },
+      createdAt: post?.createdAt || Date.now(),
     };
   }
 
@@ -226,7 +240,6 @@
 
   function editPhoto(photo?: Photo) {
     showPhotoForm = true;
-    musicResults = [];
     photoDraft = {
       id: photo?.id || "",
       url: photo?.url || "",
@@ -234,61 +247,13 @@
       aspectRatio: String(photo?.aspectRatio || 1),
       album: photo?.album || "",
       tags: (photo?.tags || []).join(", "),
-      musicTitle: photo?.music?.title || "",
-      musicArtist: photo?.music?.artist || "",
-      musicArtwork: photo?.music?.artworkUrl || "",
-      musicVideoId: photo?.music?.videoId || "",
-      musicUrl: photo?.music?.sourceUrl || "",
-      musicStart: String(photo?.music?.startMs || 0),
     };
-  }
-
-  async function searchPhotoMusic() {
-    const query = musicSearchQuery.trim();
-    if (!query || query.length > 120 || musicSearchBusy) return;
-    musicSearchBusy = true;
-    notice = "";
-    try {
-      const response = await fetch(`/api/music-search?q=${encodeURIComponent(query)}`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || `Search returned ${response.status}`);
-      musicResults = data.tracks || [];
-      if (!musicResults.length) notice = "No matching tracks.";
-    } catch (error) {
-      notice = error instanceof Error ? error.message : "Music search failed.";
-    } finally {
-      musicSearchBusy = false;
-    }
-  }
-
-  function choosePhotoTrack(track: MusicTrack) {
-    photoDraft.musicVideoId = track.videoId;
-    photoDraft.musicTitle = track.title;
-    photoDraft.musicArtist = track.artist;
-    photoDraft.musicArtwork = track.thumbnail;
-    photoDraft.musicUrl = `https://www.youtube.com/watch?v=${track.videoId}`;
-    musicResults = [];
-  }
-
-  function previewPhotoTrack() {
-    if (!photoDraft.musicVideoId) return;
-    const track: MusicTrack = {
-      videoId: photoDraft.musicVideoId,
-      title: photoDraft.musicTitle,
-      artist: photoDraft.musicArtist,
-      thumbnail: photoDraft.musicArtwork,
-      duration: "",
-    };
-    window.dispatchEvent(new CustomEvent("site:admin-preview-track", {
-      detail: { track, startMs: Number(photoDraft.musicStart) || 0 },
-    }));
   }
 
   async function savePhoto(event: SubmitEvent) {
     event.preventDefault();
     busy = true;
     try {
-      const hasMusic = photoDraft.musicTitle.trim() && photoDraft.musicArtist.trim();
       await api("/api/photos", "POST", {
         id: photoDraft.id || undefined,
         url: photoDraft.url,
@@ -296,17 +261,8 @@
         aspectRatio: Number(photoDraft.aspectRatio),
         album: photoDraft.album || undefined,
         tags: photoDraft.tags.split(",").map((tag) => tag.trim()).filter(Boolean),
-        music: hasMusic ? {
-          videoId: photoDraft.musicVideoId || undefined,
-          title: photoDraft.musicTitle,
-          artist: photoDraft.musicArtist,
-          artworkUrl: photoDraft.musicArtwork,
-          sourceUrl: photoDraft.musicUrl,
-          startMs: Number(photoDraft.musicStart) || 0,
-        } : null,
       });
-      photoDraft = { id: "", url: "", description: "", aspectRatio: "1", album: "", tags: "", musicTitle: "", musicArtist: "", musicArtwork: "", musicVideoId: "", musicUrl: "", musicStart: "0" };
-      musicResults = [];
+      photoDraft = { id: "", url: "", description: "", aspectRatio: "1", album: "", tags: "" };
       showPhotoForm = false;
       await loadTab("photos");
       notice = "Photograph saved.";
@@ -317,28 +273,96 @@
     }
   }
 
-  async function uploadPhoto(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
+  async function uploadImageFiles(files: File[], onUploaded: (url: string) => void) {
+    if (busy) {
+      notice = "Wait for the current action to finish before uploading.";
+      return;
+    }
+    if (!files.length) return;
+
+    uploaderResults = files.map((file): UploadResult => {
+      const error = getImageUploadError(file);
+      return {
+        fileName: file.name,
+        status: error ? "rejected" : "queued",
+        error: error || undefined,
+        useUrl: onUploaded,
+      };
+    });
+    const validFiles = files.filter((file) => !getImageUploadError(file));
+    if (!validFiles.length) {
+      notice = "No valid images were selected.";
+      return;
+    }
+
+    let completed = 0;
+    let firstUploadedUrl = "";
     busy = true;
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      let binary = "";
-      for (const byte of bytes) binary += String.fromCharCode(byte);
-      const data = await api("/api/blog/upload", "POST", {
-        fileName: file.name,
-        fileType: file.type || "application/octet-stream",
-        fileContent: btoa(binary),
-      });
-      photoDraft.url = data.url;
-      notice = "Upload complete. Add details and save the photo.";
-    } catch (error) {
-      notice = error instanceof Error ? error.message : "Upload failed.";
+      for (let index = 0; index < files.length; index += 1) {
+        const file = files[index];
+        const result = uploaderResults[index];
+        if (!file || !result || result.status !== "queued") continue;
+
+        result.status = "uploading";
+        notice = `Uploading ${completed + 1} of ${validFiles.length}: ${file.name}`;
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const data = await api("/api/blog/upload", "POST", {
+            fileName: file.name,
+            fileType: file.type,
+            fileContent: encodeBase64(bytes),
+          });
+          if (typeof data.url !== "string" || !data.url) {
+            throw new Error("The upload did not return a file URL.");
+          }
+          result.status = "uploaded";
+          result.url = data.url;
+          if (!firstUploadedUrl) firstUploadedUrl = data.url;
+        } catch (error) {
+          result.status = "failed";
+          result.error = error instanceof Error ? error.message : "Upload failed.";
+        }
+        completed += 1;
+      }
+
+      if (firstUploadedUrl) onUploaded(firstUploadedUrl);
+      const successful = uploaderResults.filter((result) => result.status === "uploaded").length;
+      const failed = validFiles.length - successful;
+      notice = failed
+        ? `Uploaded ${successful} of ${validFiles.length}; review failed files below.`
+        : `Uploaded ${successful} image${successful === 1 ? "" : "s"} to Cloudflare R2.`;
     } finally {
-      input.value = "";
       busy = false;
     }
+  }
+
+  function uploadImagesFromInput(event: Event, onUploaded: (url: string) => void) {
+    const input = event.currentTarget as HTMLInputElement;
+    const files = Array.from(input.files || []);
+    if (!files.length) return;
+    void uploadImageFiles(files, onUploaded).finally(() => {
+      input.value = "";
+    });
+  }
+
+  function onUploaderDragOver(event: DragEvent) {
+    event.preventDefault();
+    if (!busy) uploaderDragging = true;
+  }
+
+  function onUploaderDragLeave(event: DragEvent) {
+    const target = event.currentTarget;
+    if (target instanceof HTMLElement && !(event.relatedTarget instanceof Node && target.contains(event.relatedTarget))) {
+      uploaderDragging = false;
+    }
+  }
+
+  function onUploaderDrop(event: DragEvent, onUploaded: (url: string) => void) {
+    event.preventDefault();
+    uploaderDragging = false;
+    const files = Array.from(event.dataTransfer?.files || []);
+    if (files.length) void uploadImageFiles(files, onUploaded);
   }
 
   async function removePhoto(photo: Photo) {
@@ -485,11 +509,42 @@
         <label>Title<input bind:value={postDraft.title} required /></label>
         <label>Slug<input bind:value={postDraft.slug} pattern="[a-z0-9-]+" required disabled={editingPostSlug !== null} /></label>
         <label>Description<input bind:value={postDraft.description} /></label>
+        <label
+          class={uploaderDragging ? "cloud-uploader dragging" : "cloud-uploader"}
+          ondragover={onUploaderDragOver}
+          ondragleave={onUploaderDragLeave}
+          ondrop={(event) => onUploaderDrop(event, (url) => { if (postDraft) postDraft.coverImage = url; })}
+        >
+          <strong>Upload cover image to Cloudflare R2</strong>
+          <span>Drop an image or choose a file · up to 20 MB</span>
+          <input type="file" accept={IMAGE_UPLOAD_ACCEPT} multiple disabled={busy} onchange={(event) => uploadImagesFromInput(event, (url) => { if (postDraft) postDraft.coverImage = url; })} />
+        </label>
+        {#if uploaderResults.length}
+          <div class="upload-results" aria-live="polite">
+            {#if busy}<progress value={uploadCompletedCount} max={uploadValidCount}></progress>{/if}
+            {#each uploaderResults as result, index (index)}
+              <div class="upload-result">
+                <span>{result.fileName}</span>
+                {#if result.status === "uploading"}<small>Uploading…</small>
+                {:else if result.error}<small class="upload-error">{result.error}</small>
+                {:else if result.url}<button type="button" class="quiet-action" disabled={busy} onclick={() => result.url && result.useUrl(result.url)}>Use URL</button>
+                {/if}
+              </div>
+            {/each}
+          </div>
+        {/if}
         <label>Cover image URL<input bind:value={postDraft.coverImage} /></label>
+        {#if postDraft.coverImage}<div class="upload-preview"><img src={postDraft.coverImage} alt="Cover preview" /><span>Cover image ready</span></div>{/if}
         <label>Tags, separated by commas<input value={(postDraft.tags || []).join(", ")} oninput={(event) => (postDraft!.tags = event.currentTarget.value.split(",").map((tag) => tag.trim()).filter(Boolean))} /></label>
         <label>Markdown<textarea class="large-field" bind:value={postDraft.content} required></textarea></label>
+        <details class="translation-fields">
+          <summary>Indonesian translation (optional)</summary>
+          <label>Title in Indonesian<input bind:value={postDraft.translations.id.title} /></label>
+          <label>Description in Indonesian<input bind:value={postDraft.translations.id.description} /></label>
+          <label>Markdown in Indonesian<textarea class="large-field" bind:value={postDraft.translations.id.content}></textarea></label>
+        </details>
         <label class="check-row"><input type="checkbox" bind:checked={postDraft.published} /> Published</label>
-        <div class="button-row"><button class="text-button" disabled={busy}>Save post</button><button type="button" class="quiet-action" onclick={() => { postDraft = null; editingPostSlug = null; }}>Cancel</button></div>
+        <div class="button-row"><button class="text-button" disabled={busy}>Save post</button><button type="button" class="quiet-action" disabled={busy} onclick={() => { postDraft = null; editingPostSlug = null; }}>Cancel</button></div>
       </form>
     {/if}
     <div class="admin-list">
@@ -501,30 +556,37 @@
     <div class="admin-section-heading"><h2>Photographs</h2><button class="text-button" onclick={() => editPhoto()}>Add photo +</button></div>
     {#if showPhotoForm || !photos.length}
       <form class="edit-form" onsubmit={savePhoto}>
-        <label>Upload image<input type="file" accept="image/*" onchange={uploadPhoto} /></label>
+        <label
+          class={uploaderDragging ? "cloud-uploader dragging" : "cloud-uploader"}
+          ondragover={onUploaderDragOver}
+          ondragleave={onUploaderDragLeave}
+          ondrop={(event) => onUploaderDrop(event, (url) => (photoDraft.url = url))}
+        >
+          <strong>Upload photograph to Cloudflare R2</strong>
+          <span>Drop an image or choose a file · up to 20 MB</span>
+          <input type="file" accept={IMAGE_UPLOAD_ACCEPT} multiple disabled={busy} onchange={(event) => uploadImagesFromInput(event, (url) => (photoDraft.url = url))} />
+        </label>
+        {#if uploaderResults.length}
+          <div class="upload-results" aria-live="polite">
+            {#if busy}<progress value={uploadCompletedCount} max={uploadValidCount}></progress>{/if}
+            {#each uploaderResults as result, index (index)}
+              <div class="upload-result">
+                <span>{result.fileName}</span>
+                {#if result.status === "uploading"}<small>Uploading…</small>
+                {:else if result.error}<small class="upload-error">{result.error}</small>
+                {:else if result.url}<button type="button" class="quiet-action" disabled={busy} onclick={() => result.url && result.useUrl(result.url)}>Use URL</button>
+                {/if}
+              </div>
+            {/each}
+          </div>
+        {/if}
         <label>Image URL<input bind:value={photoDraft.url} required /></label>
+        {#if photoDraft.url}<div class="upload-preview"><img src={photoDraft.url} alt="Photograph preview" /><span>Image ready</span></div>{/if}
         <label>Description<input bind:value={photoDraft.description} /></label>
         <label>Aspect ratio<input type="number" min="0.4" max="4" step="0.01" bind:value={photoDraft.aspectRatio} /></label>
         <label>Album<select bind:value={photoDraft.album}><option value="">Unassigned</option>{#each albums as album}<option value={album.name}>{album.name}</option>{/each}</select></label>
         <label>Tags<input bind:value={photoDraft.tags} placeholder="city, night, travel" /></label>
-        <p class="eyebrow">Photo music</p>
-        <div class="music-admin-search">
-          <label>Search YouTube Music<input bind:value={musicSearchQuery} maxlength="120" placeholder="Song or artist" onkeydown={(event) => { if (event.key === "Enter") { event.preventDefault(); void searchPhotoMusic(); } }} /></label>
-          <div class="button-row"><button type="button" class="quiet-action" onclick={searchPhotoMusic} disabled={musicSearchBusy || !musicSearchQuery.trim()}>{musicSearchBusy ? "Searching…" : "Search tracks"}</button>{#if photoDraft.musicVideoId}<button type="button" class="quiet-action" onclick={previewPhotoTrack}>Preview selected</button>{/if}</div>
-          {#each musicResults as track (track.videoId)}
-            <button type="button" class="music-result" onclick={() => choosePhotoTrack(track)}>
-              <img src={track.thumbnail} alt="" />
-              <span><strong>{track.title}</strong><small>{track.artist} · {track.duration}</small></span>
-              <span>Use</span>
-            </button>
-          {/each}
-        </div>
-        <label>Track title<input bind:value={photoDraft.musicTitle} /></label>
-        <label>Artist<input bind:value={photoDraft.musicArtist} /></label>
-        <label>Artwork URL<input bind:value={photoDraft.musicArtwork} /></label>
-        <label>Track URL<input bind:value={photoDraft.musicUrl} /></label>
-        <label>Start position (ms)<input type="number" min="0" bind:value={photoDraft.musicStart} /></label>
-        <div class="button-row"><button class="text-button" disabled={busy}>Save photo</button><button type="button" class="quiet-action" onclick={() => { showPhotoForm = false; musicResults = []; }}>Cancel</button></div>
+        <div class="button-row"><button class="text-button" disabled={busy}>Save photo</button><button type="button" class="quiet-action" disabled={busy} onclick={() => { showPhotoForm = false; }}>Cancel</button></div>
       </form>
     {/if}
     <div class="admin-section-heading album-heading"><h2>Albums</h2><button class="text-button" onclick={() => editAlbum()}>New album +</button></div>
@@ -542,7 +604,7 @@
     </div>
     <div class="admin-list photo-admin-list">
       {#each photos as photo}
-        <article><img src={photo.url} alt="" /><div><h3>{photo.description || "Untitled photograph"}</h3><p class="muted">{photo.album || "Unassigned"}{#if photo.music} · ♫ {photo.music.title}{/if}</p></div><div><button class="quiet-action" onclick={() => editPhoto(photo)}>Edit</button><button class="quiet-action danger" onclick={() => removePhoto(photo)}>Delete</button></div></article>
+        <article><img src={photo.url} alt="" /><div><h3>{photo.description || "Untitled photograph"}</h3><p class="muted">{photo.album || "Unassigned"}</p></div><div><button class="quiet-action" onclick={() => editPhoto(photo)}>Edit</button><button class="quiet-action danger" onclick={() => removePhoto(photo)}>Delete</button></div></article>
       {/each}
     </div>
   {:else if activeTab === "community"}
@@ -592,49 +654,72 @@
   .admin-intro { padding-bottom: 30px; }
   .admin-login { display: grid; width: min(100%, 390px); gap: 10px; }
   .admin-login label, .edit-form label, .settings-section label, .ban-form label { display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
-  input, textarea, select { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 2px; background: #101010; color: var(--ink); }
-  .admin-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-  .admin-toolbar nav { display: flex; flex-wrap: wrap; gap: 16px; }
-  .admin-toolbar button, .quiet-action { padding: 7px 0; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 12px; }
-  .admin-toolbar button.active-tab { color: var(--ink); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 6px; }
+  input, textarea, select { width: 100%; min-width: 0; min-height: 40px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: #101010; color: var(--ink); }
+  .admin-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: #0e0e0e; }
+  .admin-toolbar nav { display: flex; flex-wrap: wrap; gap: 4px; }
+  .admin-toolbar nav button, .quiet-action { min-height: 36px; padding: 8px 10px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; font-size: 12px; transition: background .15s, border-color .15s, color .15s; }
+  .admin-toolbar nav button:hover, .quiet-action:hover { color: var(--ink); }
+  .admin-toolbar nav button.active-tab { border-color: #303030; background: #181818; color: var(--ink); }
   .admin-notice, .form-message { margin: 15px 0; color: var(--accent); font-size: 12px; }
   .admin-section-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 15px; margin: 26px 0 16px; }
   .admin-section-heading p { margin: 0; font-size: 11px; }
-  .text-button { padding: 8px 0; border: 0; background: none; color: var(--accent); cursor: pointer; font-size: 12px; }
+  .text-button { min-height: 36px; padding: 8px 10px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--accent); cursor: pointer; font-size: 12px; }
+  .text-button:hover:not(:disabled) { border-color: #302a22; background: #15130f; }
+  button:disabled { cursor: not-allowed; opacity: .55; }
   .danger { color: #ce8c83 !important; }
-  .edit-form { display: grid; gap: 13px; padding: 20px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .edit-form { display: grid; gap: 13px; margin-bottom: 18px; padding: 16px; border: 1px solid var(--line); border-radius: 9px; background: #0e0e0e; }
   .edit-form textarea { min-height: 75px; resize: vertical; }
   .edit-form textarea.large-field { min-height: 270px; font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.6; }
   .check-row { display: flex !important; align-items: center; gap: 8px !important; }
   .check-row input { width: auto; }
-  .button-row { display: flex; align-items: center; gap: 18px; }
-  .admin-list article { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 15px 0; border-top: 1px solid var(--line); }
+  .button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .cloud-uploader { display: grid; gap: 7px; padding: 14px; border: 1px dashed #3b3b3b; border-radius: 8px; background: #101010; cursor: pointer; transition: border-color .15s, background .15s; }
+  .cloud-uploader.dragging { border-color: var(--accent); background: #171512; }
+  .cloud-uploader strong { color: var(--ink); font-size: 13px; font-weight: 500; }
+  .cloud-uploader > span { font-size: 11px; line-height: 1.45; }
+  .cloud-uploader input[type="file"] { min-height: 36px; padding: 6px; border-color: #2b2b2b; background: #090909; font-size: 11px; }
+  .cloud-uploader input[type="file"]::file-selector-button { margin-right: 10px; padding: 6px 9px; border: 1px solid #333; border-radius: 5px; background: #171717; color: var(--ink); cursor: pointer; }
+  .upload-results { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 7px; background: #0c0c0c; }
+  .upload-results progress { width: 100%; height: 4px; accent-color: var(--accent); }
+  .upload-result { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 10px; }
+  .upload-result > span, .upload-result small { min-width: 0; overflow-wrap: anywhere; font-size: 11px; }
+  .upload-result small { color: var(--muted); }
+  .upload-result .upload-error { color: #ce8c83; }
+  .upload-preview { display: flex; min-width: 0; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #0c0c0c; }
+  .upload-preview img { width: 64px; height: 64px; flex: 0 0 64px; border-radius: 5px; object-fit: cover; background: #171717; }
+  .upload-preview span { min-width: 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  .admin-list article { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 15px 0; border-top: 1px solid var(--line); }
+  .admin-list article > div { min-width: 0; overflow-wrap: anywhere; }
   .admin-list h3 { margin: 0 0 4px; font-size: 13px; }
   .admin-list p { margin: 0; color: #b7b6b2; font-size: 12px; line-height: 1.5; }
   .admin-list .muted { color: var(--muted); }
-  .admin-list article > div:last-child { display: flex; flex: 0 0 auto; gap: 12px; }
-  .photo-admin-list article > img { width: 58px; height: 48px; object-fit: cover; background: #171717; }
+  .admin-list article > div:last-child { display: flex; flex: 0 0 auto; gap: 8px; }
+  .photo-admin-list article { grid-template-columns: 58px minmax(0, 1fr) auto; }
+  .photo-admin-list article > img { width: 58px; height: 48px; border-radius: 5px; object-fit: cover; background: #171717; }
   .album-heading { padding-top: 20px; border-top: 1px solid var(--line); }
   .compact-form { margin-bottom: 20px; }
-  .music-admin-search { display: grid; gap: 8px; padding: 8px 0; }
-  .music-result { display: flex; align-items: center; gap: 10px; padding: 8px 0; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; text-align: left; }
-  .music-result img { width: 36px; height: 36px; object-fit: cover; }
-  .music-result span:nth-child(2) { display: grid; flex: 1; min-width: 0; gap: 3px; }
-  .music-result strong { overflow: hidden; font-size: 12px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-  .music-result small { color: var(--muted); font-size: 10px; }
   .settings-section { padding: 24px 0; border-top: 1px solid var(--line); }
   .settings-section h2 { margin-bottom: 14px; }
   .settings-section label + label { margin-top: 14px; }
   .settings-section textarea { min-height: 90px; margin-top: 6px; }
-  pre { max-height: 280px; overflow: auto; padding: 12px; border: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+  pre { max-width: 100%; max-height: 280px; overflow: auto; padding: 12px; border: 1px solid var(--line); color: var(--muted); font-size: 11px; }
   .ban-form { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: 12px; }
   details { margin-top: 20px; color: var(--muted); font-size: 12px; }
   summary { cursor: pointer; }
   @media (max-width: 600px) {
-    .admin-toolbar { align-items: start; }
-    .admin-toolbar nav { gap: 8px 14px; }
-    .admin-list article { align-items: start; }
-    .photo-admin-list article { flex-wrap: wrap; }
+    .admin-toolbar { align-items: center; gap: 8px; }
+    .admin-toolbar nav { flex: 1 1 100%; gap: 4px; }
+    .admin-toolbar > .quiet-action { margin-left: auto; }
+    .admin-section-heading { align-items: center; flex-wrap: wrap; gap: 8px; }
+    .admin-section-heading > * { min-width: 0; }
+    .admin-list article { align-items: start; gap: 8px; }
+    .admin-list article > div:last-child { flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+    .photo-admin-list article { grid-template-columns: 48px minmax(0, 1fr); align-items: center; }
+    .photo-admin-list article > img { width: 48px; height: 48px; }
+    .photo-admin-list article > div:last-child { grid-column: 1 / -1; justify-self: end; }
+    .edit-form { gap: 11px; padding: 12px; }
+    .edit-form textarea.large-field { min-height: 200px; }
+    .upload-preview img { width: 52px; height: 52px; flex-basis: 52px; }
     .ban-form { grid-template-columns: 1fr; }
   }
 </style>

@@ -89,59 +89,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
     })(),
 
-    // Last.fm Check
-    (async () => {
-      const start = Date.now();
-      const apiKey = process.env.LASTFM_API_KEY;
-      if (!apiKey) {
-        status.lastfm = { status: "disabled", details: "LASTFM_API_KEY missing in .env" };
-        return;
-      }
-      try {
-        const response = await fetchWithTimeout(`https://ws.audioscrobbler.com/2.0/?method=user.getinfo&user=${process.env.LASTFM_USERNAME || "abynb"}&api_key=${apiKey}&format=json`);
-        if (response.ok) {
-          status.lastfm = { status: "online", latency: Date.now() - start, details: "Last.fm API online" };
-        } else {
-          status.lastfm = { status: "warning", details: `Last.fm returned HTTP ${response.status}` };
-        }
-      } catch (err: any) {
-        status.lastfm = { status: "offline", details: "Last.fm connection timeout" };
-      }
-    })(),
-
-    // Spotify Check
-    (async () => {
-      const start = Date.now();
-      const clientId = process.env.SPOTIFY_CLIENT_ID;
-      const clientSecret = process.env.SPOTIFY_CLIENT_SECRET;
-      const refreshToken = process.env.SPOTIFY_REFRESH_TOKEN;
-      
-      if (!clientId || !clientSecret || !refreshToken) {
-        status.spotify = { status: "disabled", details: "Spotify credentials missing in .env" };
-        return;
-      }
-
-      try {
-        // Run a quick token request test
-        const response = await fetchWithTimeout("https://accounts.spotify.com/api/token", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/x-www-form-urlencoded",
-            Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`,
-          },
-          body: `grant_type=refresh_token&refresh_token=${refreshToken}`,
-        });
-
-        if (response.ok) {
-          status.spotify = { status: "online", latency: Date.now() - start, details: "Spotify Auth Token verified" };
-        } else {
-          status.spotify = { status: "warning", details: `Spotify returned HTTP ${response.status} (bad credentials)` };
-        }
-      } catch (err: any) {
-        status.spotify = { status: "offline", details: "Spotify accounts endpoint timeout" };
-      }
-    })(),
-
   ];
 
   try {

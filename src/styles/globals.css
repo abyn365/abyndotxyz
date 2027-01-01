@@ -44,12 +44,6 @@
   --status-dnd: #ae4535;
   --status-offline: #817f76;
 
-  /* Music player — dynamic accent (overridden by colorthief) */
-  --music-accent: #6366f1;
-  --music-accent-secondary: #8b5cf6;
-  --music-glow: rgba(99, 102, 241, 0.45);
-  --music-accent-rgb: 99, 102, 241;
-
   /* Discord card styling variables - Light mode */
   --discord-card-bg: var(--card-bg);
   --discord-card-text: var(--text-primary);
@@ -93,12 +87,6 @@
   --discord-card-secondary: var(--text-secondary);
   --discord-card-border: var(--card-border);
   --discord-card-muted: var(--bg-secondary);
-}
-
-/* Smooth music accent transitions — applied via JS */
-html {
-  transition: --music-accent 600ms ease, --music-accent-secondary 600ms ease,
-    --music-glow 600ms ease;
 }
 
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -336,39 +324,6 @@ click-spark {
   .bento-card {
     padding: 1rem;
   }
-}
-
-.music-carousel {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--text-primary) 22%, transparent)
-    transparent;
-}
-
-.music-carousel::-webkit-scrollbar {
-  height: 6px;
-}
-
-.music-carousel::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--text-primary) 18%, transparent);
-  border-radius: 999px;
-}
-
-/* Linear fade mask for synchronized lyrics area */
-.mask-linear-fade {
-  mask-image: linear-gradient(
-    to bottom,
-    transparent 0%,
-    black 8%,
-    black 90%,
-    transparent 100%
-  );
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent 0%,
-    black 8%,
-    black 90%,
-    transparent 100%
-  );
 }
 
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -1089,8 +1044,6 @@ html.has-entered .first-load-overlay {
 }
 
 .home-page #projects .rounded-2xl,
-.home-page #now-playing > .rounded-lg,
-.home-page #now-playing .activity-history-entry,
 .home-page #guestbook .group,
 .home-page #guestbook .rounded-lg.border.bg-black\/10 {
   border-radius: 0.2rem;
@@ -1197,30 +1150,6 @@ html.has-entered .first-load-overlay {
 .home-page > .mt-8 {
   width: min(100% - 3rem, 60rem);
   margin: 2.5rem auto 0;
-}
-
-.home-page #now-playing .rounded-lg {
-  border-color: var(--card-border);
-  background: var(--card-bg);
-  box-shadow: none;
-  backdrop-filter: none;
-}
-
-.home-page #now-playing > .rounded-lg {
-  border: 1px solid var(--card-border);
-  border-radius: 0.45rem;
-  padding: 1rem;
-}
-
-.home-page #now-playing .activity-history-entry {
-  border: 1px solid var(--card-border);
-  border-radius: 0.45rem;
-  background: transparent;
-  padding: 1rem;
-}
-
-.home-page #now-playing .activity-history-deck {
-  display: none;
 }
 
 .home-page #projects .rounded-2xl {

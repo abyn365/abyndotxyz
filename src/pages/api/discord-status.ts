@@ -43,7 +43,6 @@ export default async function handler(
       activity: transformed.activity,
       activities: transformed.activities,
       activityDescription: describeDiscordActivity(presence),
-      spotify: transformed.spotify,
     });
   } catch (error) {
     console.error("Discord status error:", error);

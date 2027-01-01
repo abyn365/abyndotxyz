@@ -1,25 +1,36 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { getContext } from "svelte";
+  import { copy, type SiteLocaleContext } from "#lib/i18n";
 
   interface Post {
     slug: string;
     title: string;
     description: string;
     content: string;
+    coverImage?: string;
     published: boolean;
     tags?: string[];
     createdAt: number;
+    translations?: { id?: { title?: string; description?: string; content?: string } };
   }
 
+  const locale = getContext<SiteLocaleContext>("site-locale");
+  let text = $derived(copy[locale.state.language]);
   let posts = $state<Post[]>([]);
   let query = $state("");
   let error = $state("");
   let loading = $state(true);
   let tags = $derived(["All", ...new Set(posts.flatMap((post) => post.tags || []))]);
   let selectedTag = $state("All");
-  let filteredPosts = $derived(posts.filter((post) => {
-    const text = `${post.title} ${post.description} ${(post.tags || []).join(" ")}`.toLowerCase();
-    return text.includes(query.toLowerCase()) &&
+  let filteredPosts = $derived(posts.map((post) => ({
+    ...post,
+    title: locale.state.language === "id" ? post.translations?.id?.title || post.title : post.title,
+    description: locale.state.language === "id" ? post.translations?.id?.description || post.description : post.description,
+    content: locale.state.language === "id" ? post.translations?.id?.content || post.content : post.content,
+  })).filter((post) => {
+    const searchable = `${post.title} ${post.description} ${(post.tags || []).join(" ")}`.toLowerCase();
+    return searchable.includes(query.toLowerCase()) &&
       (selectedTag === "All" || post.tags?.includes(selectedTag));
   }));
 
@@ -31,7 +42,7 @@
       posts = data.posts || [];
     } catch (cause) {
       console.error("Could not load writing:", cause);
-      error = "Writing is temporarily unavailable.";
+      error = text.writingUnavailable;
     } finally {
       loading = false;
     }
@@ -43,35 +54,39 @@
 </script>
 
 <svelte:head>
-  <title>Writing — Abyan</title>
-  <meta name="description" content="Notes on software, security, and everyday life." />
+  <title>{text.blogTitle} — Abyan</title>
+  <meta name="description" content={text.blogIntro} />
 </svelte:head>
 
 <section class="page-intro">
-  <p class="eyebrow">Notes & ideas</p>
-  <h1>Writing</h1>
-  <p class="intro-copy">A place for things I’ve learned, built, and thought about.</p>
-  <label class="search-label" for="post-search">Find a post</label>
-  <input id="post-search" class="line-input" type="search" bind:value={query} placeholder="Title, description, or tag" />
+  <h1>{text.blogTitle}</h1>
+  <p class="intro-copy">{text.blogIntro}</p>
+  <label class="search-label" for="post-search">{text.findPost}</label>
+  <input id="post-search" class="line-input" type="search" bind:value={query} placeholder={text.postSearchPlaceholder} />
 </section>
 
 {#if tags.length > 1}
-  <div class="tag-list" aria-label="Filter by topic">
+  <div class="tag-list" aria-label={text.filterTopics}>
     {#each tags as tag}
-      <button class={selectedTag === tag ? "tag-selected" : ""} aria-pressed={selectedTag === tag} onclick={() => (selectedTag = tag)}>{tag}</button>
+      <button class={selectedTag === tag ? "tag-selected" : ""} aria-pressed={selectedTag === tag} onclick={() => (selectedTag = tag)}>{tag === "All" ? text.allTopics : tag}</button>
     {/each}
   </div>
 {/if}
 
 {#if loading}
-  <p class="muted">Loading writing…</p>
+  <p class="muted">{text.loadingWriting}</p>
 {:else if error}
   <p role="status">{error}</p>
 {:else if filteredPosts.length}
   <div class="post-list">
     {#each filteredPosts as post}
       <article class="post-row">
-        <p class="eyebrow">{new Date(post.createdAt).toLocaleDateString("en", { year: "numeric", month: "short", day: "numeric" })} · {readingTime(post.content)} min read</p>
+        {#if post.coverImage}
+          <a class="post-cover" href="/blog/{encodeURIComponent(post.slug)}" tabindex="-1" aria-hidden="true">
+            <img src={post.coverImage} alt="" loading="lazy" />
+          </a>
+        {/if}
+        <p class="eyebrow">{new Date(post.createdAt).toLocaleDateString(locale.state.language === "id" ? "id-ID" : "en-US", { year: "numeric", month: "short", day: "numeric" })} · {readingTime(post.content)} {text.minuteRead}</p>
         <h2><a href="/blog/{encodeURIComponent(post.slug)}">{post.title}</a></h2>
         <p class="post-description">{post.description}</p>
         {#if post.tags?.length}
@@ -81,7 +96,7 @@
     {/each}
   </div>
 {:else}
-  <p class="muted">{posts.length ? "No posts match that search." : "Nothing published yet."}</p>
+  <p class="muted">{posts.length ? text.noMatchingPosts : text.nothingPublished}</p>
 {/if}
 
 <style>
@@ -92,9 +107,10 @@
   .tag-list button { padding: 4px 0; border: 0; border-bottom: 1px solid transparent; background: none; color: var(--muted); cursor: pointer; font-size: 12px; }
   .tag-list button.tag-selected { border-color: var(--accent); color: var(--ink); }
   .post-row { padding: 24px 0; border-top: 1px solid var(--line); }
+  .post-cover { display: block; width: min(100%, 560px); margin-bottom: 18px; }
+  .post-cover img { display: block; width: 100%; max-height: 320px; object-fit: cover; background: var(--line); }
   .post-row .eyebrow { margin-bottom: 9px; }
   .post-row h2 { margin-bottom: 7px; font-size: clamp(18px, 3vw, 22px); }
-  .post-row h2 a { text-decoration: none; }
   .post-description { margin: 0; color: #b7b6b2; font-size: 14px; line-height: 1.65; }
   .post-tags { margin: 12px 0 0; color: var(--muted); font-size: 11px; }
 </style>

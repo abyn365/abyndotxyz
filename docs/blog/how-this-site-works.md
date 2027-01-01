@@ -4,7 +4,7 @@ I built this portfolio with SvelteKit, TypeScript, and Svelte 5. The Cloudflare 
 
 ## Profile and activity
 
-The profile card combines public Discord profile data with presence from Lanyard. The site reads the profile through its own API route, which caches the allow-listed response for 24 hours. Live presence and Spotify listening status use separate routes.
+The profile card combines public Discord profile data with non-music presence from Lanyard. The site reads the profile through its own API route, which caches the allow-listed response for 24 hours. Live presence uses a separate route.
 
 The profile shows available public fields, including badges, linked accounts, nameplate art, and activity. Discord does not provide an asset URL for every profile effect, so some effects can only be identified, not drawn.
 

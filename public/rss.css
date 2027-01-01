@@ -68,7 +68,6 @@ h1 {
 
 .info-box a {
   color: var(--accent);
-  text-decoration: none;
   font-weight: 600;
 }
 
@@ -99,7 +98,6 @@ h1 {
 
 .item-title a {
   color: var(--text-primary);
-  text-decoration: none;
 }
 
 .item-title a:hover {

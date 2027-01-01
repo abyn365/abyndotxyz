@@ -1,11 +1,26 @@
 <script lang="ts">
   import { onMount, setContext } from "svelte";
   import { afterNavigate } from "$app/navigation";
-  import MusicPlayer from "#lib/MusicPlayer.svelte";
+  import { copy, type SiteLanguage } from "#lib/i18n";
   import type { Presence, SiteState, Weather } from "#lib/site-state";
+  import { getTooltipPosition } from "#lib/tooltip-position";
   import "#lib/site.css";
 
   let { children } = $props();
+  const localeState = $state({ language: "en" as SiteLanguage });
+  const locale = {
+    state: localeState,
+    setLanguage(language: SiteLanguage) {
+      localeState.language = language;
+      try {
+        localStorage.setItem("site-language", language);
+      } catch (error) {
+        console.warn("Could not save site language preference:", error);
+      }
+    },
+  };
+  setContext("site-locale", locale);
+  let text = $derived(copy[localeState.language]);
   const live = $state<SiteState>({
     presence: null,
     presenceUpdatedAt: 0,
@@ -16,8 +31,203 @@
   setContext("site-live", live);
 
   onMount(() => {
+    const interactiveSelector = "a[href],button:not(:disabled),input:not([type=hidden]):not(:disabled),select:not(:disabled),textarea:not(:disabled),summary,[role=button],[tabindex]:not([tabindex='-1'])";
+    const tooltip = document.createElement("div");
+    tooltip.id = "site-tooltip";
+    tooltip.className = "site-tooltip";
+    tooltip.setAttribute("role", "tooltip");
+    tooltip.hidden = true;
+    document.body.append(tooltip);
+    let activeTooltipTarget: HTMLElement | null = null;
+    let pointerPosition: { x: number; y: number } | null = null;
+
+    const hideTooltip = () => {
+      if (activeTooltipTarget) {
+        const descriptions = activeTooltipTarget.getAttribute("aria-describedby")
+          ?.split(/\s+/)
+          .filter((id) => id && id !== tooltip.id) || [];
+        if (descriptions.length) activeTooltipTarget.setAttribute("aria-describedby", descriptions.join(" "));
+        else activeTooltipTarget.removeAttribute("aria-describedby");
+      }
+      activeTooltipTarget = null;
+      tooltip.hidden = true;
+    };
+    const positionTooltip = () => {
+      if (!activeTooltipTarget || tooltip.hidden) return;
+      const target = activeTooltipTarget.getBoundingClientRect();
+      const box = tooltip.getBoundingClientRect();
+      if (pointerPosition) {
+        const position = getTooltipPosition(
+          pointerPosition.x,
+          pointerPosition.y,
+          box.width,
+          box.height,
+          window.innerWidth,
+          window.innerHeight,
+        );
+        tooltip.style.left = `${position.left}px`;
+        tooltip.style.top = `${position.top}px`;
+      } else {
+        const left = Math.max(8, Math.min(window.innerWidth - box.width - 8, target.left + (target.width - box.width) / 2));
+        const maxTop = Math.max(8, window.innerHeight - box.height - 8);
+        const top = target.top - box.height - 8 < 8
+          ? Math.min(maxTop, target.bottom + 8)
+          : Math.min(maxTop, target.top - box.height - 8);
+        tooltip.style.left = `${left}px`;
+        tooltip.style.top = `${top}px`;
+      }
+    };
+    const showTooltip = (target: HTMLElement) => {
+      if (!target.dataset.tooltip) {
+        hideTooltip();
+        return;
+      }
+      if (activeTooltipTarget !== target) {
+        hideTooltip();
+        activeTooltipTarget = target;
+        const descriptions = target.getAttribute("aria-describedby")?.split(/\s+/).filter(Boolean) || [];
+        if (!descriptions.includes(tooltip.id)) {
+          target.setAttribute("aria-describedby", [...descriptions, tooltip.id].join(" "));
+        }
+      }
+      tooltip.textContent = target.dataset.tooltip;
+      tooltip.hidden = false;
+      positionTooltip();
+    };
+    const addTooltip = (element: HTMLElement) => {
+      if (element.dataset.tooltip && element.dataset.generatedTooltip !== "true") {
+        element.removeAttribute("title");
+        return;
+      }
+      const existingTitle = element.title && element.dataset.generatedTooltip !== "true"
+        ? element.title
+        : "";
+      const ariaLabel = element.getAttribute("aria-label");
+      const ariaValue = element.getAttribute("aria-valuetext");
+      const labelledBy = element.getAttribute("aria-labelledby")
+        ?.split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent || "")
+        .join(" ");
+      const formLabels =
+        element instanceof HTMLInputElement ||
+        element instanceof HTMLSelectElement ||
+        element instanceof HTMLTextAreaElement
+          ? Array.from(element.labels || []).map((label) => label.textContent || "").join(" ")
+          : "";
+      const imageAlt = element.querySelector("img[alt]")?.getAttribute("alt");
+      const inputValue =
+        element instanceof HTMLInputElement && ["button", "submit", "reset"].includes(element.type)
+          ? element.value
+          : "";
+      const labelSource =
+        existingTitle ||
+        ariaLabel ||
+        labelledBy ||
+        formLabels ||
+        element.getAttribute("placeholder") ||
+        inputValue ||
+        imageAlt ||
+        element.textContent ||
+        (element instanceof HTMLAnchorElement
+          ? localeState.language === "id" ? "Buka tautan" : "Open link"
+          : localeState.language === "id" ? "Tombol" : "Button");
+      const label = (ariaValue && labelSource ? `${labelSource}: ${ariaValue}` : labelSource)
+        ?.replace(/\s+/g, " ").trim().slice(0, 120);
+      if (label && element.dataset.tooltip !== label) {
+        element.dataset.tooltip = label;
+        element.dataset.generatedTooltip = "true";
+        element.removeAttribute("title");
+        if (activeTooltipTarget === element) showTooltip(element);
+      }
+    };
+    const scanTooltips = (root: ParentNode) => {
+      if (root instanceof HTMLElement && root.matches(interactiveSelector)) addTooltip(root);
+      root.querySelectorAll<HTMLElement>(interactiveSelector).forEach(addTooltip);
+    };
+    scanTooltips(document.body);
+    const getControl = (target: EventTarget | null) =>
+      target instanceof Element ? target.closest<HTMLElement>(interactiveSelector) : null;
+    const onPointerOver = (event: PointerEvent) => {
+      const control = getControl(event.target);
+      if (control?.dataset.tooltip) {
+        pointerPosition = { x: event.clientX, y: event.clientY };
+        showTooltip(control);
+      } else if (activeTooltipTarget) {
+        pointerPosition = null;
+        hideTooltip();
+      }
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      const control = getControl(event.target);
+      if (!control?.dataset.tooltip) return;
+      pointerPosition = { x: event.clientX, y: event.clientY };
+      if (activeTooltipTarget !== control) showTooltip(control);
+      else positionTooltip();
+    };
+    const onPointerOut = (event: PointerEvent) => {
+      const source = getControl(event.target);
+      if (source !== activeTooltipTarget) return;
+      const destination = getControl(event.relatedTarget);
+      if (destination === source) return;
+      if (destination?.dataset.tooltip) {
+        pointerPosition = { x: event.clientX, y: event.clientY };
+        showTooltip(destination);
+      } else {
+        pointerPosition = null;
+        hideTooltip();
+      }
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      const control = getControl(event.target);
+      if (control?.dataset.tooltip) showTooltip(control);
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      if (!activeTooltipTarget?.contains(event.target as Node)) return;
+      const destination = getControl(event.relatedTarget);
+      if (destination?.dataset.tooltip) showTooltip(destination);
+      else {
+        pointerPosition = null;
+        hideTooltip();
+      }
+    };
+    document.addEventListener("pointerover", onPointerOver);
+    document.addEventListener("pointermove", onPointerMove);
+    document.addEventListener("pointerout", onPointerOut);
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("focusout", onFocusOut);
+    window.addEventListener("scroll", positionTooltip, true);
+    window.addEventListener("resize", positionTooltip);
+    const tooltipObserver = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === "attributes" && record.target instanceof HTMLElement) {
+          addTooltip(record.target);
+        } else if (record.type === "characterData") {
+          const control = record.target.parentElement?.closest<HTMLElement>(interactiveSelector);
+          if (control) addTooltip(control);
+        }
+        for (const node of record.addedNodes) {
+          if (node instanceof HTMLElement) scanTooltips(node);
+        }
+      }
+    });
+    tooltipObserver.observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["aria-label", "aria-labelledby", "aria-valuetext", "placeholder", "title", "disabled", "type", "href", "role", "tabindex"],
+    });
+    try {
+      const savedLanguage = localStorage.getItem("site-language");
+      if (savedLanguage === "en" || savedLanguage === "id") {
+        localeState.language = savedLanguage;
+      }
+    } catch (error) {
+      console.warn("Could not read site language preference:", error);
+    }
     let active = true;
     const refreshPresence = async () => {
+      if (!active || document.visibilityState === "hidden") return;
       try {
         const response = await fetch("/api/discord-status", { cache: "no-store" });
         if (!response.ok) throw new Error(`Discord status returned ${response.status}`);
@@ -36,6 +246,7 @@
       }
     };
     const refreshWeather = async () => {
+      if (!active || document.visibilityState === "hidden") return;
       try {
         const response = await fetch("/api/weather");
         if (!response.ok) throw new Error(`Weather returned ${response.status}`);
@@ -50,15 +261,36 @@
       }
     };
 
-    void refreshPresence();
-    void refreshWeather();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void refreshPresence();
+        void refreshWeather();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    onVisibilityChange();
     const presenceTimer = window.setInterval(refreshPresence, 30_000);
     const weatherTimer = window.setInterval(refreshWeather, 10 * 60_000);
     return () => {
       active = false;
+      tooltipObserver.disconnect();
+      hideTooltip();
+      tooltip.remove();
+      document.removeEventListener("pointerover", onPointerOver);
+      document.removeEventListener("pointermove", onPointerMove);
+      document.removeEventListener("pointerout", onPointerOut);
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("focusout", onFocusOut);
+      window.removeEventListener("scroll", positionTooltip, true);
+      window.removeEventListener("resize", positionTooltip);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.clearInterval(presenceTimer);
       window.clearInterval(weatherTimer);
     };
+  });
+
+  $effect(() => {
+    document.documentElement.lang = localeState.language;
   });
 
   afterNavigate(({ to }) => {
@@ -90,20 +322,35 @@
   <a class="skip-link" href="#site-content">Skip to content</a>
   <header class="site-header">
     <a class="wordmark" href="/" aria-label="Abyan home">abyn</a>
-    <nav aria-label="Main navigation">
-      <a href="/blog">Writing</a>
-      <a href="/photos">Photos</a>
-      <a href="/uses">Uses</a>
-    </nav>
+    <div class="header-actions">
+      <nav aria-label="Main navigation">
+        <a href="/blog">{text.navWriting}</a>
+        <a href="/photos">{text.navPhotos}</a>
+        <a href="/uses">{text.navUses}</a>
+      </nav>
+      <button
+        class="language-switch"
+        type="button"
+        role="switch"
+        aria-checked={localeState.language === "id"}
+        aria-label={localeState.language === "en"
+          ? "Language: English. Switch to Indonesian"
+          : "Bahasa: Indonesia. Beralih ke bahasa Inggris"}
+        onclick={() => locale.setLanguage(localeState.language === "en" ? "id" : "en")}
+      >
+        <span class={{ active: localeState.language === "en" }}>EN</span>
+        <span class="language-separator" aria-hidden="true">/</span>
+        <span class={{ active: localeState.language === "id" }}>ID</span>
+      </button>
+    </div>
   </header>
   <main id="site-content">
     {@render children()}
   </main>
-  <MusicPlayer />
   <footer class="site-footer">
-    <span>Yogyakarta, Indonesia</span>
-    <a href="https://github.com/abyn365/abyndotxyz">Source code ↗</a>
-    <a href="https://github.com/abyn365/abyndotxyz/blob/main/LICENSE">License</a>
-    <a href="mailto:yanb@waifu.club">Say hello ↗</a>
+    <span>{text.footerPlace}</span>
+    <a href="https://github.com/abyn365/abyndotxyz">{text.footerSource} ↗</a>
+    <a href="https://github.com/abyn365/abyndotxyz/blob/main/LICENSE">{text.footerLicense}</a>
+    <a href="mailto:yanb@waifu.club">{text.footerContact} ↗</a>
   </footer>
 </div>

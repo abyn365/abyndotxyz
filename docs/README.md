@@ -5,7 +5,8 @@ Use this page to find the current guide for each task. Cloudflare deployment is 
 ## Setup and operations
 
 - [Local development on Windows](./windows_testing.md)
-- [Cloudflare deployment](./cloudflare-deployment.md)
+- [Cloudflare Workers deployment](./cloudflare-deployment.md)
+- [Optional Render deployment](./render-deployment.md)
 - [Environment and Worker configuration](./configuration.md)
 - [Authentication and storage](./cloudflare-auth-storage.md)
 

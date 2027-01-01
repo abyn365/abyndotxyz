@@ -1,9 +1,12 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { getContext, onMount } from "svelte";
+  import { copy, type SiteLocaleContext } from "#lib/i18n";
   import TurnstileWidget from "./TurnstileWidget.svelte";
 
   interface VisitorSession { username: string; csrfToken: string }
   let { onSession }: { onSession: (session: VisitorSession | null) => void } = $props();
+  const locale = getContext<SiteLocaleContext>("site-locale");
+  let text = $derived(copy[locale.state.language]);
   let session = $state<VisitorSession | null>(null);
   let mode = $state<"login" | "register">("login");
   let username = $state("");
@@ -29,7 +32,7 @@
       onSession(session);
     } catch (error) {
       console.error("Could not check visitor session:", error);
-      message = "Visitor sign-in is temporarily unavailable.";
+      message = text.visitorUnavailable;
     }
   }
 
@@ -47,12 +50,12 @@
         body: JSON.stringify({ username, password, token }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not sign in.");
+      if (!response.ok) throw new Error(data.error || text.couldNotSignIn);
       password = "";
       token = "";
       await refresh();
     } catch (error) {
-      message = error instanceof Error ? error.message : "Could not sign in.";
+      message = error instanceof Error ? error.message : text.couldNotSignIn;
       token = "";
       widgetKey++;
     } finally {
@@ -74,12 +77,12 @@
         method: "POST",
         headers: { "x-csrf-token": session.csrfToken },
       });
-      if (!response.ok) throw new Error("Could not sign out.");
+      if (!response.ok) throw new Error(text.couldNotSignOut);
       session = null;
       onSession(null);
-      message = "Signed out.";
+      message = text.signedOut;
     } catch (error) {
-      message = error instanceof Error ? error.message : "Could not sign out.";
+      message = error instanceof Error ? error.message : text.couldNotSignOut;
     } finally {
       busy = false;
     }
@@ -88,21 +91,21 @@
 
 {#if session}
   <div class="visitor-session">
-    <span>Signed in as <strong>{session.username}</strong></span>
-    <button type="button" class="quiet-action" onclick={logout} disabled={busy}>Sign out</button>
+    <span>{text.signedInAs} <strong>{session.username}</strong></span>
+    <button type="button" class="quiet-action" onclick={logout} disabled={busy}>{text.signOut}</button>
   </div>
 {:else}
   <details class="visitor-access">
-    <summary>Sign in to join the conversation</summary>
+    <summary>{text.joinConversation}</summary>
     <form onsubmit={authenticate}>
       <div class="auth-switch">
-        <button type="button" class={mode === "login" ? "active" : ""} onclick={() => (mode = "login")}>Sign in</button>
-        <button type="button" class={mode === "register" ? "active" : ""} onclick={() => (mode = "register")}>Create account</button>
+        <button type="button" class={mode === "login" ? "active" : ""} onclick={() => (mode = "login")}>{text.signIn}</button>
+        <button type="button" class={mode === "register" ? "active" : ""} onclick={() => (mode = "register")}>{text.createAccount}</button>
       </div>
-      <label>Username<input autocomplete="username" minlength={mode === "register" ? 3 : undefined} bind:value={username} required /></label>
-      <label>Password<input type="password" autocomplete={mode === "login" ? "current-password" : "new-password"} bind:value={password} required /></label>
+      <label>{text.username}<input autocomplete="username" minlength={mode === "register" ? 3 : undefined} bind:value={username} required /></label>
+      <label>{text.password}<input type="password" autocomplete={mode === "login" ? "current-password" : "new-password"} bind:value={password} required /></label>
       {#key widgetKey}<TurnstileWidget onToken={(value) => (token = value)} />{/key}
-      <button class="text-button" disabled={busy || !token}>{busy ? "Working…" : mode === "login" ? "Sign in ↗" : "Create account ↗"}</button>
+      <button class="text-button" disabled={busy || !token}>{busy ? text.working : mode === "login" ? `${text.signIn} ↗` : `${text.createAccount} ↗`}</button>
       {#if message}<p class="visitor-message" role="status">{message}</p>{/if}
     </form>
   </details>

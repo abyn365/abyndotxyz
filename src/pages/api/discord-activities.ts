@@ -20,14 +20,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       // Clean up entries older than 30 days
       const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
       let filtered = history
-        .filter((item) => item.lastSeen > thirtyDaysAgo)
+        .filter((item) => item.lastSeen > thirtyDaysAgo && item.name.toLowerCase() !== "spotify")
         .sort((a, b) => b.lastSeen - a.lastSeen);
 
       if (filtered.length !== history.length) {
         filtered = await kv.update<ActivityHistoryEntry[]>(
           HISTORY_KEY,
           (current) => current
-            .filter((item) => item.lastSeen > thirtyDaysAgo)
+            .filter((item) => item.lastSeen > thirtyDaysAgo && item.name.toLowerCase() !== "spotify")
             .sort((a, b) => b.lastSeen - a.lastSeen),
           []
         );
@@ -54,7 +54,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           /pre.?mid/i.test(name) ||
           /pre.?mid/i.test(act.assets?.large_text || "") ||
           /pre.?mid/i.test(act.assets?.small_text || "");
-        return name.trim() && name !== "Spotify" && act.type !== 4 && !isPreMiD;
+        return name.trim() && name.toLowerCase() !== "spotify" && act.type !== 2 && act.type !== 4 && !isPreMiD;
       });
 
       if (validActivities.length > 0) {

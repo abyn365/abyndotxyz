@@ -39,7 +39,8 @@ const endpoints = Object.entries(endpointModules).map(([file, module]) => ({
   handler: module.default,
 }));
 
-export const fallback: RequestHandler = async ({ request, url }) => {
+export const fallback: RequestHandler = async (event) => {
+  const { request, url } = event;
   const route = `/${url.pathname.slice("/api/".length)}`;
   const decodedSegments = route.split("/").map((part) => {
     try {
@@ -67,7 +68,15 @@ export const fallback: RequestHandler = async ({ request, url }) => {
 
   let legacyRequest;
   try {
-    legacyRequest = await createLegacyRequest(request, endpoint.params);
+    let clientIp = request.headers.get("cf-connecting-ip") || undefined;
+    if (!clientIp) {
+      try {
+        clientIp = event.getClientAddress();
+      } catch (error) {
+        console.error("[IP security] Could not resolve API request address:", error);
+      }
+    }
+    legacyRequest = await createLegacyRequest(request, endpoint.params, clientIp);
   } catch {
     return new Response("Invalid request body", { status: 400 });
   }

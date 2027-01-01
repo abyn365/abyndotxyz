@@ -1,0 +1,46 @@
+services:
+  - type: web
+    name: abyndotxyz
+    runtime: node
+    plan: free
+    buildCommand: bun install --frozen-lockfile && bun run build:render
+    startCommand: bun run start
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: RENDER_DEPLOYMENT
+        value: "true"
+      - key: SITE_URL
+        value: https://diri.pp.ua
+      - key: MEDIA_PUBLIC_BASE_URL
+        value: https://diri.pp.ua/api/media
+      - key: ADDRESS_HEADER
+        value: X-Forwarded-For
+      - key: XFF_DEPTH
+        value: "1"
+      - key: PROTOCOL_HEADER
+        value: X-Forwarded-Proto
+      - key: HOST_HEADER
+        value: X-Forwarded-Host
+      - key: CF_ACCOUNT_ID
+        sync: false
+      - key: CF_D1_DATABASE_ID
+        sync: false
+      - key: CF_API_TOKEN
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET_NAME
+        value: mine
+      - key: NEXT_PUBLIC_TURNSTILE_SITE_KEY
+        sync: false
+      - key: TURNSTILE_SECRET_KEY
+        sync: false
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
+      - key: JWT_SECRET
+        sync: false

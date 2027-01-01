@@ -3,6 +3,7 @@ import { kv } from "../../lib/kv";
 import { getCurrentLocation } from "../../lib/location";
 
 const CACHE_TTL_SECONDS = 60 * 10; // 10 minutes
+const STALE_TTL_SECONDS = 60 * 60 * 6;
 const OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast";
 
 type Location = Awaited<ReturnType<typeof getCurrentLocation>>;
@@ -17,6 +18,18 @@ type OpenMeteoCurrent = {
 
 type OpenMeteoResponse = {
   current?: OpenMeteoCurrent;
+  daily?: {
+    time?: string[];
+    sunrise?: string[];
+    sunset?: string[];
+    daylight_duration?: number[];
+    sunshine_duration?: number[];
+  };
+  hourly?: {
+    time?: string[];
+    temperature_2m?: number[];
+    visibility?: number[];
+  };
 };
 
 type WeatherData = {
@@ -30,6 +43,11 @@ type WeatherData = {
   country: string;
   timezone: string;
   locationUpdatedAt: string;
+  sunrise?: string;
+  sunset?: string;
+  daylightDuration?: number;
+  sunshineDuration?: number;
+  hourly?: Array<{ hour: number; temperature: number; visibility: number }>;
 };
 
 const WEATHER_DESCRIPTIONS: Record<number, string> = {
@@ -71,6 +89,11 @@ const buildForecastUrl = (location: Location) => {
     "current",
     "temperature_2m,apparent_temperature,is_day,weather_code"
   );
+  url.searchParams.set(
+    "daily",
+    "sunrise,sunset,daylight_duration,sunshine_duration"
+  );
+  url.searchParams.set("hourly", "temperature_2m,visibility");
   url.searchParams.set("temperature_unit", "celsius");
   url.searchParams.set("timezone", location.timezone);
   return url.toString();
@@ -78,9 +101,28 @@ const buildForecastUrl = (location: Location) => {
 
 const createWeatherData = (
   current: OpenMeteoCurrent,
-  location: Location
+  location: Location,
+  forecast: Pick<OpenMeteoResponse, "daily" | "hourly">
 ): WeatherData => {
-  return {
+  const date = current.time.slice(0, 10);
+  const dailyIndex = forecast.daily?.time?.indexOf(date) ?? -1;
+  const sunrise = dailyIndex >= 0 ? forecast.daily?.sunrise?.[dailyIndex] : undefined;
+  const sunset = dailyIndex >= 0 ? forecast.daily?.sunset?.[dailyIndex] : undefined;
+  const daylightDuration = dailyIndex >= 0 ? forecast.daily?.daylight_duration?.[dailyIndex] : undefined;
+  const sunshineDuration = dailyIndex >= 0 ? forecast.daily?.sunshine_duration?.[dailyIndex] : undefined;
+  const hourly = forecast.hourly?.time?.flatMap((time, index) => {
+    if (!time.startsWith(date)) return [];
+    const hour = Number(time.slice(11, 13));
+    const temperature = forecast.hourly?.temperature_2m?.[index];
+    const visibility = forecast.hourly?.visibility?.[index];
+    if (
+      !Number.isInteger(hour) || hour < 0 || hour > 23 ||
+      typeof temperature !== "number" || !Number.isFinite(temperature) ||
+      typeof visibility !== "number" || !Number.isFinite(visibility)
+    ) return [];
+    return [{ hour, temperature, visibility }];
+  });
+  const result: WeatherData = {
     time: current.time,
     temperature: Math.round(current.temperature_2m),
     feelsLike: Math.round(current.apparent_temperature),
@@ -94,10 +136,23 @@ const createWeatherData = (
       ? new Date().toISOString()
       : location.timestamp,
   };
+
+  if (typeof sunrise === "string") result.sunrise = sunrise;
+  if (typeof sunset === "string") result.sunset = sunset;
+  if (typeof daylightDuration === "number" && Number.isFinite(daylightDuration) && daylightDuration > 0) {
+    result.daylightDuration = daylightDuration;
+  }
+  if (typeof sunshineDuration === "number" && Number.isFinite(sunshineDuration) && sunshineDuration >= 0) {
+    result.sunshineDuration = sunshineDuration;
+  }
+  if (hourly?.length) result.hourly = hourly;
+  return result;
 };
 
 const fetchWeather = async (location: Location): Promise<WeatherData> => {
-  const response = await fetch(buildForecastUrl(location));
+  const response = await fetch(buildForecastUrl(location), {
+    signal: AbortSignal.timeout(6000),
+  });
 
   if (!response.ok) {
     throw new Error(`Open-Meteo request failed with status ${response.status}`);
@@ -109,7 +164,7 @@ const fetchWeather = async (location: Location): Promise<WeatherData> => {
     throw new Error("Weather API returned no current data");
   }
 
-  return createWeatherData(data.current, location);
+  return createWeatherData(data.current, location, data);
 };
 
 export default async function handler(
@@ -125,6 +180,7 @@ export default async function handler(
   try {
     const location = await getCurrentLocation();
     const cacheKey = `weather:${location.latitude}:${location.longitude}:${location.timezone}`.toLowerCase();
+    const staleKey = `weather:stale:${location.latitude}:${location.longitude}:${location.timezone}`.toLowerCase();
 
     const cached = await kv.get<WeatherData>(cacheKey);
     if (cached) {
@@ -132,12 +188,33 @@ export default async function handler(
       return res.status(200).json(cached);
     }
 
-    const weather = await fetchWeather(location);
+    let weather: WeatherData;
+    try {
+      weather = await fetchWeather(location);
+    } catch (upstreamError) {
+      console.error("Open-Meteo request failed:", upstreamError);
+      try {
+        const stale = await kv.get<WeatherData>(staleKey);
+        if (stale) {
+          try {
+            await kv.set(cacheKey, stale, { ex: CACHE_TTL_SECONDS });
+          } catch (cacheError) {
+            console.warn("Could not cache the stale weather response:", cacheError);
+          }
+          res.setHeader("x-cache", "STALE");
+          return res.status(200).json(stale);
+        }
+      } catch (cacheError) {
+        console.warn("Could not read stale weather cache:", cacheError);
+      }
+      throw upstreamError;
+    }
 
     try {
       await kv.set(cacheKey, weather, { ex: CACHE_TTL_SECONDS });
+      await kv.set(staleKey, weather, { ex: STALE_TTL_SECONDS });
     } catch (err) {
-      console.warn("KV cache write failed:", err);
+      console.warn("Weather cache write failed:", err);
     }
 
     res.setHeader("x-cache", "KV_MISS");

@@ -139,7 +139,9 @@ export async function savePhoto(photo: Photo): Promise<void> {
     (photos) => {
       const existingIndex = photos.findIndex((item) => item.id === photo.id);
       if (existingIndex > -1) {
-        return photos.map((item, index) => index === existingIndex ? photo : item);
+        return photos.map((item, index) =>
+          index === existingIndex ? { ...item, ...photo, music: item.music } : item
+        );
       }
       return [...photos, photo];
     },

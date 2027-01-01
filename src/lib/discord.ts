@@ -26,6 +26,18 @@ export const sanitizeActivityText = (text?: string | null) => {
   return isPreMiDText(text) ? null : text;
 };
 
+export const sanitizeActivityUrl = (url?: string | null) => {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+      ? parsed.href
+      : null;
+  } catch {
+    return null;
+  }
+};
+
 export const getActiveDevice = (presence: {
   active_on_discord_desktop?: boolean;
   active_on_discord_web?: boolean;
@@ -55,8 +67,6 @@ export const resolveDiscordAsset = (
 
   if (parts.length > 1) {
     switch (parts[0]) {
-      case "spotify":
-        return parts[1] ? `https://i.scdn.co/image/${parts[1]}` : null;
       case "mp":
         return `https://media.discordapp.net/${parts.slice(1).join(":")}`;
       case "twitch":
@@ -71,11 +81,6 @@ export const resolveDiscordAsset = (
   return applicationId
     ? `https://cdn.discordapp.com/app-assets/${applicationId}/${asset}.webp?size=512`
     : null;
-};
-
-export const buildSpotifyTrackUrl = (trackId?: string | null) => {
-  if (!trackId) return null;
-  return `https://open.spotify.com/track/${trackId}`;
 };
 
 export const getPrimaryActivity = (activities: LanyardActivity[] = []): LanyardActivity | null => {
@@ -99,21 +104,21 @@ export const getPrimaryActivity = (activities: LanyardActivity[] = []): LanyardA
 };
 
 export const hasActiveDiscordActivity = (
-  presence?: Pick<LanyardPresence, "activities" | "spotify"> | null
+  presence?: Pick<LanyardPresence, "activities"> | null
 ) =>
   Boolean(
-    presence?.spotify ||
-      presence?.activities?.some(
+    presence?.activities?.some(
         (activity) =>
           activity.type !== 4 &&
           typeof activity.name === "string" &&
+          activity.name.toLowerCase() !== "spotify" &&
           activity.name.trim().length > 0 &&
           !isPreMiDText(activity.name)
       )
   );
 
 export const describeDiscordActivity = (
-  presence?: Pick<LanyardPresence, "activities" | "spotify"> | null
+  presence?: Pick<LanyardPresence, "activities"> | null
 ): string | null => {
   const descriptions: string[] = [];
   const addDescription = (description: string) => {
@@ -125,19 +130,11 @@ export const describeDiscordActivity = (
       descriptions.push(description);
     }
   };
-  const spotifyDescription = () => {
-    const song =
-      typeof presence?.spotify?.song === "string"
-        ? presence.spotify.song.trim()
-        : "";
-    return `listening to ${song || "music"}`;
-  };
-  let describedSpotify = false;
-
   for (const activity of presence?.activities ?? []) {
     if (
       activity.type === 4 ||
       typeof activity.name !== "string" ||
+      activity.name.toLowerCase() === "spotify" ||
       !activity.name.trim() ||
       isPreMiDText(activity.name)
     ) {
@@ -145,23 +142,14 @@ export const describeDiscordActivity = (
     }
 
     const name = activity.name.trim();
-    if (name.toLowerCase() === "spotify") {
-      addDescription(
-        presence?.spotify ? spotifyDescription() : "listening to Spotify"
-      );
-      describedSpotify = true;
-      continue;
-    }
-
     const details =
       typeof activity.details === "string" ? activity.details.trim() : "";
     const reading = /\b(reading|books?|kindle|goodreads)\b/i.test(
       `${name} ${details}`
     );
-    const target =
-      (activity.type === 2 || activity.type === 3) && details
-        ? details
-        : name;
+    const target = (activity.type === 2 || activity.type === 3) && details
+      ? details
+      : name;
     const action = reading
       ? "reading"
       : {
@@ -180,10 +168,6 @@ export const describeDiscordActivity = (
     addDescription(description);
   }
 
-  if (presence?.spotify && !describedSpotify) {
-    addDescription(spotifyDescription());
-  }
-
   return descriptions.length ? descriptions.join(" and ") : null;
 };
 
@@ -200,6 +184,7 @@ export const transformPresence = (presence: LanyardPresence): StatusData => {
     name: activity.name,
     type: activity.type,
     details: sanitizeActivityText(activity.details),
+    detailsUrl: sanitizeActivityUrl(activity.details_url),
     state: sanitizeActivityText(activity.state),
     image: resolveDiscordAsset(
       activity.application_id,
@@ -222,6 +207,7 @@ export const transformPresence = (presence: LanyardPresence): StatusData => {
           name: activity.name,
           type: activity.type,
           details: sanitizeActivityText(activity.details),
+          detailsUrl: sanitizeActivityUrl(activity.details_url),
           state: sanitizeActivityText(activity.state),
           image: resolveDiscordAsset(
             activity.application_id,
@@ -236,17 +222,6 @@ export const transformPresence = (presence: LanyardPresence): StatusData => {
           largeText: sanitizeActivityText(activity.assets?.large_text),
           smallText: sanitizeActivityText(activity.assets?.small_text),
           timestamps: activity.timestamps || null,
-        }
-      : null,
-    spotify: presence.spotify
-      ? {
-          album: presence.spotify.album,
-          albumArtUrl: presence.spotify.album_art_url,
-          artist: presence.spotify.artist,
-          song: presence.spotify.song,
-          timestamps: presence.spotify.timestamps || null,
-          trackId: presence.spotify.track_id || null,
-          songUrl: buildSpotifyTrackUrl(presence.spotify.track_id),
         }
       : null,
   };

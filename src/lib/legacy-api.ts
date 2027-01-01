@@ -12,7 +12,8 @@ export interface LegacyResponse extends NextApiResponse {
 
 export async function createLegacyRequest(
   request: Request,
-  routeParams: Record<string, string | string[]>
+  routeParams: Record<string, string | string[]>,
+  clientIp?: string
 ): Promise<NextApiRequest> {
   const url = new URL(request.url);
   const query: NextApiRequest["query"] = {};
@@ -32,6 +33,9 @@ export async function createLegacyRequest(
   request.headers.forEach((value, key) => {
     headers[key.toLowerCase()] = value;
   });
+  if (clientIp && !headers["cf-connecting-ip"]) {
+    headers["cf-connecting-ip"] = clientIp;
+  }
 
   return {
     method: request.method,

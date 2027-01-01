@@ -1,9 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getAdminSession, getVisitorSession, verifyCsrfRequest } from "../../../lib/auth";
-import { getPostBySlug, savePost, deletePost, getLikes, getComments } from "../../../lib/blog";
+import { getPostBySlug, normalizeBlogTranslations, savePost, deletePost, getLikes } from "../../../lib/blog";
 import { getSecret } from "../../../lib/secrets";
 import { matchesAdminUsername } from "../../../lib/identity";
-import { isCommunityEntryOwner, toPublicCommunityEntry } from "../../../lib/community";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const { slug } = req.query;
@@ -29,22 +28,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       const likes = await getLikes(slug);
-      const adminUsername = await getSecret("ADMIN_USERNAME");
-      const comments = await getComments(slug);
-      const visitorSession = await getVisitorSession(req);
-
-      return res.status(200).json({
-        success: true,
-        post,
-        likes,
-        comments: comments
-          .sort((a, b) => a.createdAt - b.createdAt)
-          .map((comment) => toPublicCommunityEntry({
-            ...comment,
-            isAdmin: matchesAdminUsername(comment.username, adminUsername),
-            isOwner: isCommunityEntryOwner(visitorSession, comment),
-          })),
-      });
+      return res.status(200).json({ success: true, post, likes });
     } catch (error) {
       console.error(`Failed to fetch post "${slug}":`, error);
       return res.status(500).json({ success: false, error: "Failed to load blog post" });
@@ -64,7 +48,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(401).json({ success: false, error: "Unauthorized" });
     }
 
-    const { title, description, content, coverImage, published, tags } = req.body;
+    const { title, description, content, coverImage, published, tags, translations } = req.body;
 
     if (!title || !content) {
       return res.status(400).json({ success: false, error: "Title and content are required" });
@@ -76,6 +60,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(404).json({ success: false, error: "Blog post not found" });
       }
 
+      let normalizedTranslations = existing.translations;
+      if (Object.hasOwn(req.body, "translations")) {
+        try {
+          normalizedTranslations = normalizeBlogTranslations(translations);
+        } catch (error) {
+          return res.status(400).json({ success: false, error: error instanceof Error ? error.message : "Invalid translations" });
+        }
+      }
+
       const updatedPost = {
         ...existing,
         title: title.trim(),
@@ -84,6 +77,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         coverImage: coverImage || "",
         published: !!published,
         tags: Array.isArray(tags) ? tags : [],
+        translations: normalizedTranslations,
         updatedAt: Date.now(),
       };
 

@@ -1,6 +1,6 @@
 # diri.pp.ua
 
-Personal portfolio built with SvelteKit, TypeScript, and Svelte 5. The Cloudflare adapter builds the site for Workers. D1 stores application data, and the private `mine` R2 bucket stores uploaded media.
+Personal portfolio built with SvelteKit, TypeScript, and Svelte 5. Cloudflare Workers runs the app, D1 stores application data, and the private `mine` R2 bucket stores uploaded media. Render remains an optional deployment target.
 
 ## License
 
@@ -20,20 +20,24 @@ cp .env.example .env
 bun run dev
 ```
 
-The development command applies migrations to Wrangler's local D1 database before starting Vite. Add only the integration credentials you need to `.env`. Do not commit `.env`.
+The development command applies migrations to Wrangler's local D1 database before starting Vite. The Turnstile/IP gate is production-only, so a fresh local setup does not need Turnstile secrets. Add only the integration credentials you need to `.env`. Do not commit `.env`.
+`bun run dev` and `bun run build` target Cloudflare by default. Use `bun run dev:render` and `bun run build:render` only to exercise the optional Render adapter against Cloudflare D1/R2 credentials; use staging resources for that workflow.
 
 On Windows, use the [Windows setup guide](./docs/windows_testing.md).
 
-## Cloudflare deployment
+## Cloudflare Workers deployment
 
-The deployment guide covers the Cloudflare account, D1 and R2 bindings, Turnstile keys, admin setup, migrations, and the interactive deployment command:
+The default `bun run deploy` command runs the interactive Cloudflare setup and deployment. The guide covers the account, D1 and R2 bindings, Turnstile keys, admin setup, and migrations:
 
 ```sh
-bun run deploy:setup
+bun run deploy
 ```
 
 The command requires an interactive terminal. It checks the current worktree and Cloudflare resources before deploying. It asks for required credentials, creates the admin password hash locally, and lets you skip optional integrations.
-It also recognizes music integration values in the shell or local environment: Spotify credentials, Spotify Canvas credentials, Paxsenix, and Last.fm. AMLL TTML lyrics and LRCLIB require no credentials.
+
+## Optional Render deployment
+
+Render remains available as a secondary target. Its free web service sleeps after inactivity; Cloudflare D1/R2 remain the durable stores. See the [Render deployment guide](./docs/render-deployment.md) for setup and cost behavior.
 
 ## Data migration
 

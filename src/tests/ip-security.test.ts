@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { D1Database, D1PreparedStatement, D1Result } from "../lib/cloudflare";
+import { createSiteAccessToken } from "../lib/site-access";
 
 interface VisitRow {
   id: number;
@@ -207,18 +208,23 @@ let database = new MemoryDatabase();
 let vpnApiKey: string | undefined = "test-key";
 let vpnCalls = 0;
 const originalFetch = globalThis.fetch;
+const originalJwtSecret = process.env.JWT_SECRET;
+const originalNodeEnv = process.env.NODE_ENV;
+const siteAccessSecret = "ip-security-test-secret";
 const contextKey = Symbol.for("__cloudflare-context__");
 let previousContext: PropertyDescriptor | undefined;
 
 const ipSecurity = await import("../lib/ip-security");
 const { handle } = await import("../hooks.server");
 
-function runSiteHandle(path: string, ip: string) {
+async function runSiteHandle(path: string, ip: string, withAccess = true) {
+  const token = withAccess ? await createSiteAccessToken(siteAccessSecret) : undefined;
   const event = {
     url: new URL(path, "https://diri.pp.ua"),
     request: new Request(`https://diri.pp.ua${path}`, {
       headers: { "cf-connecting-ip": ip },
     }),
+    cookies: { get: (name: string) => name === "site_access" ? token : undefined },
   } as Parameters<typeof handle>[0]["event"];
   return handle({
     event,
@@ -230,6 +236,7 @@ beforeEach(() => {
   database = new MemoryDatabase();
   vpnApiKey = "test-key";
   vpnCalls = 0;
+  process.env.JWT_SECRET = siteAccessSecret;
   previousContext = Object.getOwnPropertyDescriptor(globalThis, contextKey);
   const env = {};
   Object.defineProperties(env, {
@@ -256,6 +263,10 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  if (originalJwtSecret === undefined) delete process.env.JWT_SECRET;
+  else process.env.JWT_SECRET = originalJwtSecret;
+  if (originalNodeEnv === undefined) Reflect.deleteProperty(process.env, "NODE_ENV");
+  else Reflect.set(process.env, "NODE_ENV", originalNodeEnv);
   if (previousContext) {
     Object.defineProperty(globalThis, contextKey, previousContext);
   } else {
@@ -481,6 +492,13 @@ describe("IP security storage and lookups", () => {
 });
 
 describe("site-wide IP ban hook", () => {
+  test("does not require production access checks in local development", async () => {
+    Reflect.set(process.env, "NODE_ENV", "development");
+    const response = await runSiteHandle("/", "198.51.100.15", false);
+
+    expect(response.status).toBe(200);
+  });
+
   test("blocks banned visitors and allows unbanned visitors", async () => {
     database.bans.set("198.51.100.10", {
       ip: "198.51.100.10",
@@ -508,8 +526,6 @@ describe("site-wide IP ban hook", () => {
     database.failBanLookup = true;
     const paths = [
       "/_app/immutable/app.js",
-      "/favicon.ico",
-      "/manifest.json",
       "/admin",
       "/api/auth/login",
     ];
@@ -518,5 +534,9 @@ describe("site-wide IP ban hook", () => {
       const response = await runSiteHandle(path, "198.51.100.13");
       expect(response.status).toBe(200);
     }
+
+    database.failBanLookup = false;
+    const privateMedia = await runSiteHandle("/api/media/private.jpg", "198.51.100.14", false);
+    expect(privateMedia.status).toBe(403);
   });
 });

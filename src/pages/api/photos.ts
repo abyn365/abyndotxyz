@@ -9,7 +9,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (method === "GET") {
     try {
       const photos = await getPhotos();
-      return res.status(200).json({ success: true, photos });
+      return res.status(200).json({
+        success: true,
+        photos: photos.map((photo) => {
+          const publicPhoto = { ...photo };
+          delete publicPhoto.music;
+          return publicPhoto;
+        }),
+      });
     } catch (error) {
       console.error("Failed to list photos:", error);
       return res.status(500).json({ success: false, error: "Failed to load photos" });
@@ -30,7 +37,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (method === "POST") {
-      const { id, url, description, aspectRatio, tags, album, music } = req.body;
+      const { id, url, description, aspectRatio, tags, album } = req.body;
 
       if (!url) {
         return res.status(400).json({ success: false, error: "Photo URL is required" });
@@ -45,34 +52,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           aspectRatio: parseFloat(aspectRatio) || 1.0,
           tags: Array.isArray(tags) ? tags : [],
           album: typeof album === "string" ? album.trim() : undefined,
-          music:
-            music &&
-            typeof music.title === "string" &&
-            typeof music.artist === "string" &&
-            music.title.trim() &&
-            music.artist.trim()
-              ? {
-                  videoId:
-                    typeof music.videoId === "string" &&
-                    /^[\w-]{11}$/.test(music.videoId)
-                      ? music.videoId
-                      : undefined,
-                  title: music.title.trim(),
-                  artist: music.artist.trim(),
-                  artworkUrl:
-                    typeof music.artworkUrl === "string"
-                      ? music.artworkUrl.trim()
-                      : undefined,
-                  sourceUrl:
-                    typeof music.sourceUrl === "string"
-                      ? music.sourceUrl.trim()
-                      : undefined,
-                  startMs:
-                    Number.isFinite(Number(music.startMs))
-                      ? Math.max(0, Number(music.startMs))
-                      : 0,
-                }
-              : null,
           createdAt: req.body.createdAt || Date.now(),
         };
 

@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getAdminSession, verifyCsrfRequest } from "../../../lib/auth";
-import { getPosts, savePost } from "../../../lib/blog";
+import { getPosts, normalizeBlogTranslations, savePost } from "../../../lib/blog";
 import type { BlogPost } from "../../../lib/blog";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -36,7 +36,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(401).json({ success: false, error: "Unauthorized" });
     }
 
-    const { slug, title, description, content, coverImage, published, tags } = req.body;
+    const { slug, title, description, content, coverImage, published, tags, translations } = req.body;
 
     // Validation
     if (!slug || !title || !content) {
@@ -46,6 +46,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const cleanSlug = slug.trim().toLowerCase();
     if (!/^[a-z0-9-]+$/.test(cleanSlug)) {
       return res.status(400).json({ success: false, error: "Slug must contain only lowercase letters, numbers, and hyphens" });
+    }
+
+    let normalizedTranslations;
+    try {
+      normalizedTranslations = normalizeBlogTranslations(translations);
+    } catch (error) {
+      return res.status(400).json({ success: false, error: error instanceof Error ? error.message : "Invalid translations" });
     }
 
     try {
@@ -63,6 +70,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         coverImage: coverImage || "",
         published: !!published,
         tags: Array.isArray(tags) ? tags : [],
+        translations: normalizedTranslations,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       };

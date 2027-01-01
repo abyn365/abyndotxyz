@@ -38,7 +38,7 @@ Create a Turnstile widget in Cloudflare's dashboard. Add `localhost` to its allo
 Start the interactive setup from the repository root:
 
 ```sh
-bun run deploy:setup
+bun run deploy:setup:cloudflare
 ```
 
 The command:
@@ -53,25 +53,17 @@ The command:
 8. Deploys, sets newly supplied required Worker secrets, then offers optional integrations that are not already configured.
 9. For each selected optional integration, reuses a matching shell or local environment value when available. Otherwise setup asks for a value, keeps it private while entering it, and stores it with Wrangler.
 
-On later updates, run `bun run deploy:setup` again. To replace the existing admin password, opt in explicitly:
+On later updates, run `bun run deploy:setup:cloudflare` again. To replace the existing admin password, opt in explicitly:
 
 ```sh
-ROTATE_ADMIN_PASSWORD=1 bun run deploy:setup
+ROTATE_ADMIN_PASSWORD=1 bun run deploy:setup:cloudflare
 ```
 
 To prompt to replace existing optional integration secrets as well:
 
 ```sh
-REFRESH_OPTIONAL_SECRETS=1 bun run deploy:setup
+REFRESH_OPTIONAL_SECRETS=1 bun run deploy:setup:cloudflare
 ```
-
-Music setup requires credentials only for optional services already used by the site:
-
-- AMLL TTML and LRCLIB lyrics require no API key.
-- YouTube and YouTube Music browser playback require no API secret for ordinary embedded playback.
-- Spotify synchronization needs `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and `SPOTIFY_REFRESH_TOKEN`.
-- `SPOTIFY_SP_DC` and `PAXSENIX_API_KEY` are optional server-only credentials for Canvas or media fallback.
-- `LASTFM_USERNAME` and `LASTFM_API_KEY` enable Last.fm stats and the music dashboard.
 
 The script cannot retrieve or back up existing secret values. Keep your own secure copy of any credentials before rotating them. If `ADMIN_PASSWORD_HASH` contains a hash made with the old 600,000-iteration setting, rotate it once with `ROTATE_ADMIN_PASSWORD=1`; the current verifier accepts the 100,000-iteration format.
 
@@ -79,7 +71,7 @@ The script does not create a Turnstile widget or obtain third-party credentials.
 
 `VPNAPI_API_KEY` is optional and is offered with the other optional Worker secrets. When configured, visitor page views are looked up once per IP per UTC day. Failed results are cached for five minutes, but that IP is not looked up again until the next UTC day; VPN, proxy, Tor, and relay flags never create bans automatically. Visitor IPs and page paths older than 30 days are pruned on a new visit or through the admin prune action; opening the logs does not delete records. IP bans are manual, exact-address bans and stay in effect until removed. Admin and auth routes remain accessible so an administrator can undo a ban.
 
-Do not run `bun run deploy` as a substitute for setup on a new Worker. The setup command configures required admin and Turnstile secrets after the first deployment. This project deploys Cloudflare build output with `cf deploy`; do not use `wrangler deploy` for this project.
+Do not run `bun run deploy:cloudflare` as a substitute for setup on a new Worker. The setup command configures required admin and Turnstile secrets after the first deployment. This project deploys Cloudflare build output with `cf deploy`; do not use `wrangler deploy` for this project.
 
 ## Verify the deployment
 

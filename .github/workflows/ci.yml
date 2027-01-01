@@ -46,4 +46,7 @@ jobs:
         run: bun test
 
       - name: Build Cloudflare Worker
-        run: bun run build
+        run: bun run build:cloudflare
+
+      - name: Build Render server
+        run: bun run build:render

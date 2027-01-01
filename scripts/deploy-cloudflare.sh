@@ -183,7 +183,7 @@ fi
 echo "Running project checks and building the Worker..."
 bun run typecheck
 bun test
-bun run build
+bun run build:cloudflare
 
 if ! confirm "Continue with the Cloudflare deployment?"; then
   unset ADMIN_PASSWORD_HASH TURNSTILE_SECRET_KEY
@@ -198,7 +198,7 @@ else
   exit 1
 fi
 
-bun run deploy
+bun run deploy:cloudflare
 
 store_worker_secret() {
   local name="$1"
@@ -217,13 +217,6 @@ fi
 unset ADMIN_PASSWORD_HASH TURNSTILE_SECRET_KEY
 
 optional_secrets=(
-  LASTFM_USERNAME
-  LASTFM_API_KEY
-  SPOTIFY_CLIENT_ID
-  SPOTIFY_CLIENT_SECRET
-  SPOTIFY_REFRESH_TOKEN
-  SPOTIFY_SP_DC
-  PAXSENIX_API_KEY
   VPNAPI_API_KEY
   GITHUB_TOKEN
   DISCORD_WEBHOOK_URL
@@ -238,13 +231,6 @@ optional_secrets=(
 )
 
 declare -A optional_secret_descriptions=(
-  [LASTFM_USERNAME]="Last.fm username. Enables the music dashboard."
-  [LASTFM_API_KEY]="Last.fm API key. Server-only. Enables Last.fm stats."
-  [SPOTIFY_CLIENT_ID]="Spotify app client ID. Server-only. Enables Spotify synchronization."
-  [SPOTIFY_CLIENT_SECRET]="Spotify app client secret. Server-only. Enables Spotify synchronization."
-  [SPOTIFY_REFRESH_TOKEN]="Spotify user refresh token. Server-only. Enables now-playing and queue access."
-  [SPOTIFY_SP_DC]="Spotify sp_dc cookie. Optional server-only credential for in-house Canvas resolution."
-  [PAXSENIX_API_KEY]="PaxSenix API key. Optional server-only credential for YouTube Music search, Spotify Canvas, and media lookups."
   [VPNAPI_API_KEY]="VPNAPI.io API key. Optional server-only credential for IP security lookups."
   [GITHUB_TOKEN]="GitHub token. Optional server-only credential for higher REST API limits."
   [DISCORD_WEBHOOK_URL]="Discord webhook URL. Optional server-only credential for notifications."
@@ -286,12 +272,8 @@ for name in "${optional_secrets[@]}"; do
   elif confirm "Configure optional Worker secret ${name}? ${optional_secret_descriptions[$name]}"; then
     value="$(read_optional_value "$name")"
     if [[ -z "$value" ]]; then
-      if [[ "$name" == "LASTFM_USERNAME" ]]; then
-        read -r -p "${optional_secret_descriptions[$name]} Value: " value
-      else
-        read -r -s -p "${optional_secret_descriptions[$name]} Value: " value
-        printf '\n'
-      fi
+      read -r -s -p "${optional_secret_descriptions[$name]} Value: " value
+      printf '\n'
     fi
     if [[ -z "$value" ]]; then
       echo "Skipped ${name}: no value was provided."

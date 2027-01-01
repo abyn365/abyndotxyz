@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { getContext, onMount, tick } from "svelte";
+  import { copy, type SiteLocaleContext } from "#lib/i18n";
   import PanelControls from "./PanelControls.svelte";
   import { getPhotoSwipeDirection } from "./photo-viewer";
 
@@ -10,12 +11,13 @@
     aspectRatio: number;
     album?: string;
     tags?: string[];
-    music?: { videoId?: string; title: string; artist: string; artworkUrl?: string; sourceUrl?: string; startMs?: number } | null;
   }
   interface Album { slug: string; name: string; coverPhotoId?: string }
   type PanelSize = "normal" | "minimized" | "maximized";
 
   let { albumSlug = "" }: { albumSlug?: string } = $props();
+  const locale = getContext<SiteLocaleContext>("site-locale");
+  let text = $derived(copy[locale.state.language]);
   let photos = $state<Photo[]>([]);
   let albums = $state<Album[]>([]);
   let selected = $state<Photo | null>(null);
@@ -40,16 +42,12 @@
     try {
       id = decodeURIComponent(window.location.hash.slice(1));
     } catch {
-      if (previous) dispatchPhotoMusic(previous, false);
       selected = null;
       openedFromGallery = false;
       return;
     }
     selected = visiblePhotos.find((photo) => photo.id === id) || null;
-    if (previous?.id !== selected?.id) {
-      if (previous) dispatchPhotoMusic(previous, false);
-      if (selected) dispatchPhotoMusic(selected, true, false);
-    }
+    if (previous?.id !== selected?.id) openedFromGallery = false;
     if (!selected) openedFromGallery = false;
     if (selected) scrollToPhoto(selected.id);
   }
@@ -72,13 +70,11 @@
     openedFromGallery = true;
     selected = photo;
     window.history.pushState(null, "", `${window.location.pathname}${window.location.search}#${encodeURIComponent(photo.id)}`);
-    dispatchPhotoMusic(photo, true, true);
     void tick().then(() => viewerElement?.focus());
   }
 
   function closePhoto() {
     if (selected) {
-      dispatchPhotoMusic(selected, false);
       lastFocusedElement ||= document.getElementById(selected.id);
     }
     selected = null;
@@ -96,27 +92,10 @@
     const index = visiblePhotos.findIndex((photo) => photo.id === selected?.id);
     if (index < 0 || visiblePhotos.length < 2) return;
     const offset = direction === "left" ? 1 : -1;
-    const previous = selected;
     const next = visiblePhotos[(index + offset + visiblePhotos.length) % visiblePhotos.length];
     if (!next) return;
     selected = next;
-    if (previous) dispatchPhotoMusic(previous, false);
-    if (selected) dispatchPhotoMusic(selected, true, true);
     window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${encodeURIComponent(selected.id)}`);
-  }
-
-  function dispatchPhotoMusic(photo: Photo, active: boolean, userGesture = false) {
-    window.dispatchEvent(new CustomEvent("site:photo-track", {
-      detail: { photoId: photo.id, music: photo.music, active, userGesture },
-    }));
-  }
-
-  function openPhotoLyrics() {
-    window.dispatchEvent(new Event("site:open-photo-lyrics"));
-    closePhoto();
-    window.setTimeout(() => {
-      document.getElementById("now-playing")?.scrollIntoView({ behavior: "smooth", block: "end" });
-    });
   }
 
   function onTouchEnd(event: TouchEvent) {
@@ -147,12 +126,12 @@
         photos = photoData.photos || [];
         albums = albumData.albums || [];
         if (albumSlug && !albums.some((item) => item.slug === albumSlug)) {
-          loadError = "This album could not be found.";
+          loadError = text.albumNotFound;
         }
         syncHash();
       } catch (error) {
         console.error("Could not load photo archive:", error);
-        if (active) loadError = "The photo archive is temporarily unavailable.";
+        if (active) loadError = text.photosUnavailable;
       } finally {
         if (active) loading = false;
       }
@@ -162,7 +141,6 @@
     window.addEventListener("popstate", syncHash);
     return () => {
       active = false;
-      if (selected) dispatchPhotoMusic(selected, false);
       window.removeEventListener("hashchange", syncHash);
       window.removeEventListener("popstate", syncHash);
     };
@@ -170,27 +148,26 @@
 </script>
 
 <section class="page-intro">
-  <p class="eyebrow">{album ? "Album" : "Archive"}</p>
-  <h1>{album?.name || "Photos"}</h1>
-  <p class="intro-copy">{album ? "Photographs from this collection." : "A few places and moments worth keeping."}</p>
+  <h1>{album?.name || text.photosTitle}</h1>
+  <p class="intro-copy">{album ? text.albumIntro : text.photosIntro}</p>
 </section>
 
 {#if albumSlug && album}
-  <a class="back-link" href="/photos">← All albums</a>
+  <a class="back-link" href="/photos">{text.allAlbums}</a>
 {/if}
 
 {#if loading}
-  <p class="muted">Loading photographs…</p>
+  <p class="muted">{text.loadingPhotos}</p>
 {:else if loadError}
   <p role="status" class="muted">{loadError}</p>
 {:else}
   {#if !albumSlug && uniqueAlbums.length}
-    <section class="album-list" aria-label="Photo albums">
+    <section class="album-list" aria-label={text.photoAlbums}>
       {#each albumRows as item}
         <a class="album-row" href="/photos/{encodeURIComponent(item.slug)}">
           {#if item.cover}<img src={item.cover.url} alt="" loading="lazy" />{/if}
           <span>{item.name}</span>
-          <span class="muted">{photos.filter((photo) => photo.album === item.name).length} photographs</span>
+          <span class="muted">{photos.filter((photo) => photo.album === item.name).length} {text.photographs}</span>
           <b>↗</b>
         </a>
       {/each}
@@ -205,15 +182,14 @@
           class="photo-tile"
           href="#{encodeURIComponent(photo.id)}"
           onclick={(event) => { event.preventDefault(); openPhoto(photo); }}
-          aria-label={`View ${photo.description || "photograph"}`}
+          aria-label={`${text.viewPhoto}: ${photo.description || text.photosTitle}`}
         >
-          <img src={photo.url} alt={photo.description || "Photograph"} loading="lazy" style={`aspect-ratio:${Math.max(0.5, Math.min(2.5, photo.aspectRatio || 1))}`} />
-          {#if photo.music}<span class="music-mark" aria-label="Music attached">♫</span>{/if}
+          <img src={photo.url} alt={photo.description || text.photosTitle} loading="lazy" style={`aspect-ratio:${Math.max(0.5, Math.min(2.5, photo.aspectRatio || 1))}`} />
         </a>
       {/each}
     </div>
   {:else}
-    <p class="muted">No photographs in this collection yet.</p>
+    <p class="muted">{text.noPhotos}</p>
   {/if}
 {/if}
 
@@ -222,7 +198,7 @@
     class={`photo-viewer${viewerSize === "maximized" ? " viewer-expanded" : ""}${viewerSize === "minimized" ? " viewer-minimized" : ""}`}
     role="dialog"
     aria-modal="true"
-    aria-label="Photograph viewer"
+    aria-label={text.viewPhoto}
     tabindex="-1"
     bind:this={viewerElement}
     ontouchstart={(event) => {
@@ -236,33 +212,25 @@
     }}
   >
     <div class="viewer-toolbar">
-      <p>{selected.description || "Photograph"}{#if selected.album}<span class="muted"> · {selected.album}</span>{/if}</p>
+      <p>{selected.description || text.photosTitle}{#if selected.album}<span class="muted"> · {selected.album}</span>{/if}</p>
       <div>
         {#if visiblePhotos.length > 1}
-          <button class="quiet-button" aria-label="Previous photograph" onclick={() => navigatePhoto("right")}>←</button>
-          <button class="quiet-button" aria-label="Next photograph" onclick={() => navigatePhoto("left")}>→</button>
+          <button class="quiet-button" aria-label={text.previousPhoto} onclick={() => navigatePhoto("right")}>←</button>
+          <button class="quiet-button" aria-label={text.nextPhoto} onclick={() => navigatePhoto("left")}>→</button>
         {/if}
         <PanelControls size={viewerSize} onChange={setViewerSize} />
-        <button class="quiet-button" aria-label="Close viewer" onclick={closePhoto}>×</button>
+        <button class="quiet-button" aria-label={text.closeViewer} onclick={closePhoto}>×</button>
       </div>
     </div>
-    <img class="viewer-image" src={selected.url} alt={selected.description || "Photograph"} />
-    {#if selected.music}
-      <div class="photo-music">
-        {#if selected.music.artworkUrl}<img src={selected.music.artworkUrl} alt="" />{/if}
-        <div><p>{selected.music.title}</p><p class="muted">{selected.music.artist}</p></div>
-        <button class="quiet-button" onclick={openPhotoLyrics}>Player & lyrics</button>
-        {#if selected.music.sourceUrl}<a href={selected.music.sourceUrl} target="_blank" rel="noreferrer">Open track ↗</a>{/if}
-      </div>
-    {/if}
+    <img class="viewer-image" src={selected.url} alt={selected.description || text.photosTitle} />
   </div>
 {/if}
 
 <style>
   .page-intro { padding-bottom: 25px; }
-  .back-link { display: inline-block; margin-bottom: 22px; color: var(--muted); font-size: 12px; text-decoration: none; }
+  .back-link { display: inline-block; margin-bottom: 22px; color: var(--muted); font-size: 12px; }
   .album-list { margin-bottom: 32px; }
-  .album-row { display: grid; grid-template-columns: 72px 1fr 1fr 18px; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); text-decoration: none; }
+  .album-row { display: grid; grid-template-columns: 72px 1fr 1fr 18px; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
   .album-row img { width: 72px; height: 54px; object-fit: cover; background: #171717; }
   .album-row > span:nth-child(2) { font-size: 14px; }
   .album-row .muted { font-size: 11px; }
@@ -271,20 +239,14 @@
   .photo-tile { position: relative; display: block; break-inside: avoid; margin: 0 0 12px; overflow: hidden; background: #171717; }
   .photo-tile img { display: block; width: 100%; height: auto; object-fit: cover; transition: opacity .2s ease; }
   .photo-tile:hover img { opacity: .8; }
-  .music-mark { position: absolute; right: 9px; bottom: 9px; display: grid; width: 27px; height: 27px; place-items: center; border: 1px solid #ffffff66; border-radius: 50%; background: #090909aa; font-size: 14px; }
-  .photo-viewer { position: fixed; z-index: 60; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 14px; padding: max(14px, env(safe-area-inset-top)) 18px max(14px, env(safe-area-inset-bottom)); background: #080808f5; }
+  .photo-viewer { position: fixed; z-index: 60; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 14px; padding: max(14px, env(safe-area-inset-top)) 18px max(14px, env(safe-area-inset-bottom)); background: #080808f5; }
   .viewer-expanded { padding: 22px clamp(22px, 8vw, 120px); }
   .viewer-minimized { inset: auto 12px 12px auto; display: block; width: min(420px, calc(100vw - 24px)); padding: 0 12px; border: 1px solid var(--line); background: #090909; }
-  .viewer-minimized .viewer-image, .viewer-minimized .photo-music { display: none; }
+  .viewer-minimized .viewer-image { display: none; }
   .viewer-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
   .viewer-toolbar p { margin: 0; font-size: 13px; }
   .viewer-toolbar > div { display: flex; gap: 8px; }
   .viewer-image { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
-  .photo-music { display: flex; align-items: center; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
-  .photo-music img { width: 38px; height: 38px; object-fit: cover; }
-  .photo-music p { margin: 0 0 3px; font-size: 12px; }
-  .photo-music .muted { font-size: 11px; }
-  .photo-music a { margin-left: auto; font-size: 11px; }
   @media (max-width: 560px) {
     .album-row { grid-template-columns: 58px 1fr 18px; gap: 10px; }
     .album-row img { width: 58px; height: 48px; }

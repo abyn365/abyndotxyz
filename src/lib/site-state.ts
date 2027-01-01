@@ -2,6 +2,7 @@ export interface Activity {
   name: string;
   type?: number;
   details?: string | null;
+  detailsUrl?: string | null;
   state?: string | null;
   image?: string | null;
   smallImage?: string | null;
@@ -15,14 +16,6 @@ export interface Presence {
   activeDevice?: string | null;
   activities?: Activity[];
   activityDescription?: string | null;
-  spotify?: {
-    song?: string;
-    artist?: string;
-    album?: string;
-    albumArtUrl?: string;
-    trackId?: string;
-    timestamps?: { start?: number; end?: number } | null;
-  } | null;
 }
 
 export interface Weather {
@@ -31,6 +24,11 @@ export interface Weather {
   weatherDescription?: string;
   timezone?: string;
   location?: { city?: string; country?: string };
+  sunrise?: string;
+  sunset?: string;
+  daylightDuration?: number;
+  sunshineDuration?: number;
+  hourly?: Array<{ hour: number; temperature: number; visibility: number }>;
 }
 
 export interface SiteState {

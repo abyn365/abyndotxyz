@@ -8,8 +8,43 @@ export interface BlogPost {
   coverImage?: string;
   published: boolean;
   tags?: string[];
+  translations?: BlogTranslations;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface BlogTranslation {
+  title?: string;
+  description?: string;
+  content?: string;
+}
+
+export interface BlogTranslations {
+  id?: BlogTranslation;
+}
+
+export function normalizeBlogTranslations(value: unknown): BlogTranslations | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Translations must be an object.");
+  }
+
+  const indonesian = (value as Record<string, unknown>).id;
+  if (indonesian === undefined) return {};
+  if (!indonesian || typeof indonesian !== "object" || Array.isArray(indonesian)) {
+    throw new Error("Indonesian translation must be an object.");
+  }
+
+  const fields: (keyof BlogTranslation)[] = ["title", "description", "content"];
+  const translation: BlogTranslation = {};
+  for (const field of fields) {
+    const text = (indonesian as Record<string, unknown>)[field];
+    if (text !== undefined && typeof text !== "string") {
+      throw new Error(`Indonesian ${field} must be text.`);
+    }
+    if (typeof text === "string" && text.trim()) translation[field] = text.trim();
+  }
+  return { id: translation };
 }
 
 export interface BlogMetadata {
@@ -77,7 +112,7 @@ export async function savePost(post: BlogPost): Promise<void> {
 }
 
 export async function deletePost(slug: string): Promise<void> {
-  await kv.del([`blog:post:${slug}`, `blog:comments:${slug}`, `blog:likes:${slug}`]);
+  await kv.del([`blog:post:${slug}`, `blog:likes:${slug}`]);
   await kv.update<BlogMetadata[]>(
     "blog:posts",
     (index) => index.filter((post) => post.slug !== slug),
