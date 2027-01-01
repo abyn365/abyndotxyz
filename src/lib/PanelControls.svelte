@@ -22,9 +22,9 @@
   >
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       {#if size === "maximized"}
-        <path d="M3 8V3h5M12 3h5v5M17 12v5h-5M8 17H3v-5" />
-      {:else}
         <path d="M3 8h5V3M12 3v5h5M17 12h-5v5M8 17v-5H3" />
+      {:else}
+        <path d="M3 8V3h5M12 3h5v5M17 12v5h-5M8 17H3v-5" />
       {/if}
     </svg>
   </button>

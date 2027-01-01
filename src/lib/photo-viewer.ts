@@ -1,3 +1,10 @@
+export const MAX_PHOTO_ZOOM = 4;
+
+export function clampPhotoZoom(scale: number): number {
+  if (!Number.isFinite(scale)) return 1;
+  return Math.max(1, Math.min(MAX_PHOTO_ZOOM, scale));
+}
+
 export function getPhotoSwipeDirection(
   deltaX: number,
   deltaY: number,

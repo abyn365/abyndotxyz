@@ -518,7 +518,9 @@
     <h2 id="home-photos-title"><a class="photo-heading-link" href="/photos">{text.photoPreview}</a></h2>
     {#if photos.length > 1}
       <div class="photo-carousel-controls" aria-label={text.photoPreview}>
-        <button class="photo-carousel-control" aria-label={text.previousPhotos} onclick={() => movePhotoCarousel("previous")}>‹</button>
+        <button class="photo-carousel-control" aria-label={text.previousPhotos} onclick={() => movePhotoCarousel("previous")}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7" /></svg>
+        </button>
         <button class="photo-carousel-control" aria-label={photosPaused ? text.resumePhotos : text.pausePhotos} aria-pressed={photosPaused} onclick={() => (photosPaused = !photosPaused)}>
           {#if photosPaused}
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7-4.5-7-4.5Z" /></svg>
@@ -526,7 +528,9 @@
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9M11 3.5v9" /></svg>
           {/if}
         </button>
-        <button class="photo-carousel-control" aria-label={text.nextPhotos} onclick={() => movePhotoCarousel("next")}>›</button>
+        <button class="photo-carousel-control" aria-label={text.nextPhotos} onclick={() => movePhotoCarousel("next")}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5 7 7-7 7" /></svg>
+        </button>
       </div>
     {/if}
   </div>
@@ -608,9 +612,9 @@
   .photo-heading-link { color: inherit; }
   .photo-heading-link:hover { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
   .photo-carousel-controls { display: flex; align-items: center; gap: 4px; }
-  .photo-carousel-control { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; font-size: 19px; line-height: 1; }
+  .photo-carousel-control { display: grid; width: 34px; height: 34px; box-sizing: border-box; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
   .photo-carousel-control:hover { border-color: #555; color: var(--ink); }
-  .photo-carousel-control svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-width: 1.7; }
+  .photo-carousel-control svg { display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
   .photo-marquee { overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: none; scroll-behavior: smooth; scroll-snap-type: x mandatory; }
   .photo-marquee::-webkit-scrollbar { display: none; }
   .photo-marquee-track { display: flex; width: max-content; gap: 18px; padding: 4px 6px 12px; }
