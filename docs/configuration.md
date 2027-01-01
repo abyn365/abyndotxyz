@@ -2,13 +2,13 @@
 
 The project reads secrets from `process.env`. Use Bun and Node.js 22.17 or newer. For local development, copy `.env.example` to `.env`. For Cloudflare Workers, use `bun run deploy:setup:cloudflare` or `wrangler secret put`; for Render, set the values in the Blueprint/dashboard. Never commit secret values.
 
-`bun run deploy:setup:cloudflare` checks the configured Worker secret names and keeps existing values. Wrangler does not reveal secret values, so the script only prompts for required secrets that are missing. For Turnstile, it checks the shell and local env files before securely prompting; the secret is not saved locally. Existing optional integrations are skipped unless you run with `REFRESH_OPTIONAL_SECRETS=1`. The public Turnstile site key is not a Worker secret. Setup reuses it from the shell, `.env.local`, or `.env`, and saves a newly entered key in ignored `.env.local`.
+`bun run deploy:setup:cloudflare` checks the configured Worker secret names and keeps existing values. Wrangler does not reveal secret values, so the script only prompts for required secrets that are missing. For Turnstile, it checks the shell and local env files before securely prompting; the secret is not saved locally. The public site key is saved to ignored `.env.local` for the build and synchronized to `wrangler.toml` `[vars]` so the Worker can use it at runtime. Existing optional integrations are skipped unless you run with `REFRESH_OPTIONAL_SECRETS=1`.
 
 ## Required for deployment
 
 | Name                             | Where it is used | Setup                                                                                                                                    |
 | -------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Browser build    | Required. Create a Turnstile widget for the site. Setup reads the public site key from the shell or local env files, or prompts and saves it to `.env.local`. |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Browser build and Worker variable | Required. Create a Turnstile widget for the site. Setup reads the public site key from the shell or local env files, or prompts, saves it to `.env.local`, and synchronizes it to `wrangler.toml` `[vars]`. |
 | `TURNSTILE_SECRET_KEY`           | Worker secret    | Required. Setup uses the shell or local env file value, or securely prompts if the Worker and local environment do not already have it. |
 | `ADMIN_USERNAME`                 | Worker secret    | Required. Enter the admin username when the Worker does not already have it. |
 | `ADMIN_PASSWORD_HASH`            | Worker secret    | Required. Setup asks for a password only when this secret is missing, then hashes it locally with PBKDF2-SHA-256 (100,000 iterations). Use `ROTATE_ADMIN_PASSWORD=1 bun run deploy:setup` to replace it. |

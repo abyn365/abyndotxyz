@@ -118,7 +118,37 @@ if [[ -z "${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}" ]]; then
     lines.push(`NEXT_PUBLIC_TURNSTILE_SITE_KEY=${JSON.stringify(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)}`);
     await Bun.write(path, `${lines.filter(Boolean).join("\n")}\n`);
   '
+else
+  echo "Using the existing Turnstile public site key from the environment or local env file."
 fi
+NEXT_PUBLIC_TURNSTILE_SITE_KEY="$NEXT_PUBLIC_TURNSTILE_SITE_KEY" bun -e '
+  const path = "wrangler.toml";
+  const contents = await Bun.file(path).text();
+  const lines = contents.split(/\r?\n/);
+  const varsStart = lines.findIndex((line) => line.trim() === "[vars]");
+  if (varsStart < 0) throw new Error("wrangler.toml is missing its [vars] table.");
+  let varsEnd = lines.findIndex((line, index) => index > varsStart && /^\s*\[/.test(line));
+  if (varsEnd < 0) varsEnd = lines.length;
+  const variableLine = `NEXT_PUBLIC_TURNSTILE_SITE_KEY = ${JSON.stringify(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)}`;
+  let entryIndex = -1;
+  for (let index = varsStart + 1; index < varsEnd; index += 1) {
+    if (/^\s*NEXT_PUBLIC_TURNSTILE_SITE_KEY\s*=/.test(lines[index])) {
+      if (entryIndex >= 0) throw new Error("wrangler.toml has duplicate NEXT_PUBLIC_TURNSTILE_SITE_KEY entries.");
+      entryIndex = index;
+    }
+  }
+  if (entryIndex < 0) {
+    lines.splice(varsStart + 1, 0, variableLine);
+    await Bun.write(path, `${lines.join("\n").replace(/\n+$/, "")}\n`);
+    console.log("Added NEXT_PUBLIC_TURNSTILE_SITE_KEY to wrangler.toml [vars].");
+  } else if (lines[entryIndex] !== variableLine) {
+    lines[entryIndex] = variableLine;
+    await Bun.write(path, `${lines.join("\n").replace(/\n+$/, "")}\n`);
+    console.log("Updated NEXT_PUBLIC_TURNSTILE_SITE_KEY in wrangler.toml [vars].");
+  } else {
+    console.log("wrangler.toml [vars] already has NEXT_PUBLIC_TURNSTILE_SITE_KEY.");
+  }
+'
 export NEXT_PUBLIC_TURNSTILE_SITE_KEY
 
 if worker_has_secret ADMIN_USERNAME; then
