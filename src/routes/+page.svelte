@@ -145,6 +145,33 @@
       };
     })
   );
+  let weatherMeta = $derived.by(() => {
+    const weather = live.weather;
+    if (!weather) return "";
+    const parts: string[] = [];
+
+    if (typeof weather.feelsLike === "number" && Number.isFinite(weather.feelsLike)) {
+      parts.push(`${text.feelsLike} ${Math.round(weather.feelsLike)}°C`);
+    }
+
+    if (selectedSceneMinute !== null) {
+      parts.push(`${localTime || "—"} ${text.sceneTimeZone}`);
+    } else {
+      const temps = (weather.hourly ?? [])
+        .map((item) => item.temperature)
+        .filter((temp): temp is number => typeof temp === "number" && Number.isFinite(temp));
+      if (temps.length) {
+        if (typeof weather.temperature === "number" && Number.isFinite(weather.temperature)) {
+          temps.push(weather.temperature);
+        }
+        const low = Math.round(Math.min(...temps));
+        const high = Math.round(Math.max(...temps));
+        parts.push(low === high ? `${low}°C` : `${low}°–${high}°C`);
+      }
+    }
+
+    return parts.join(" · ");
+  });
 
   function normalizePhotoCarouselScroll() {
     if (!photoCarousel || photos.length < 2 || photoLoopWidth <= 0) return;
@@ -1071,16 +1098,22 @@
       <p class="eyebrow">{text.weatherLabel}</p>
       {#if live.weatherError}
         <p class="muted">{text.weatherUnavailable}</p>
+        {#if selectedSceneMinute !== null}
+          <p class="muted">{localTime || "—"} {text.sceneTimeZone}</p>
+        {/if}
       {:else if live.weather}
         <p>
           {localizedWeather(locale.state.language, live.weather.weatherCode, live.weather.weatherDescription)}
           {#if typeof live.weather.temperature === "number"} · {Math.round(live.weather.temperature)}°C{/if}
         </p>
+        {#if weatherMeta}
+          <p class="muted weather-meta" title={weatherMeta}>{weatherMeta}</p>
+        {/if}
       {:else}
         <p class="muted">{text.checkingConditions}</p>
-      {/if}
-      {#if selectedSceneMinute !== null}
-        <p class="muted">{localTime || "—"} {text.sceneTimeZone}</p>
+        {#if selectedSceneMinute !== null}
+          <p class="muted">{localTime || "—"} {text.sceneTimeZone}</p>
+        {/if}
       {/if}
     </div>
   </div>
@@ -1212,7 +1245,7 @@
   .scene-time-reset { padding: 5px 0; border: 0; background: none; color: var(--accent); cursor: pointer; font-size: 11px; }
   .now-grid > div { min-width: 0; }
   .activity-link { display: flex; align-items: baseline; gap: 5px; width: fit-content; max-width: 100%; color: inherit; text-decoration-color: var(--line); text-underline-offset: 3px; }
-  .activity-copy, .activity-description { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .activity-copy, .activity-description, .weather-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .activity-copy { display: inline-block; }
   .activity-description { max-width: 100%; }
   .activity-link:hover { color: var(--accent); }
