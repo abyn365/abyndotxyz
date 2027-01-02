@@ -148,6 +148,21 @@
   .scene-pause-toggle.paused .play-icon {
     display: block;
   }
+  @media (max-width: 620px), (hover: none) and (pointer: coarse) {
+    .scene-pause-toggle {
+      top: 12px;
+      left: 12px;
+      width: 32px;
+      height: 32px;
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+    .scene-pause-toggle svg {
+      width: 13px;
+      height: 13px;
+    }
+  }
 
   /* Interactive Hotspot Tooltip */
   .hover-pill {

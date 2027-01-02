@@ -72,27 +72,50 @@
   let showSceneSwipeHint = $state(false);
   let swipeHintTimer = 0;
   let sceneControlsVisible = $state(false);
-  let sceneSkyColors = $state({ top: "#1b1e2b", middle: "#272b3b", bottom: "#363b4f" });
+  let sceneTimeDetails = $state<HTMLDetailsElement>();
+  let sceneDialElement = $state<HTMLDivElement>();
+  let dialDragging = $state(false);
+  let dialPointerId: number | null = null;
+  let sceneBlurCloseTimer = 0;
   let sceneFrame: HTMLIFrameElement;
-  let sceneMinute = $derived(
-    selectedSceneMinute ??
-      (localTime ? Number(localTime.slice(0, 2)) * 60 + Number(localTime.slice(3, 5)) : 0)
+
+  let localMinute = $derived(
+    localTime ? Number(localTime.slice(0, 2)) * 60 + Number(localTime.slice(3, 5)) : 0
   );
+  let sceneMinute = $derived(selectedSceneMinute ?? localMinute);
   let sceneTimeLabel = $derived(
     `${String(Math.floor(sceneMinute / 60)).padStart(2, "0")}:${String(sceneMinute % 60).padStart(2, "0")}`
   );
+  let sceneDialAngle = $derived(((((sceneMinute - 720) % 1440) + 1440) % 1440) / 1440 * 360);
+  let sceneNowAngle = $derived(((((localMinute - 720) % 1440) + 1440) % 1440) / 1440 * 360);
+  let sceneDialGradient = $derived.by(() => {
+    if (sceneSkyTicks.length !== 96) {
+      return "conic-gradient(from 0deg, #4f86d6 0deg, #7aa2dc 72deg, #d896c8 90deg, #2a2b49 116deg, #151724 180deg, #262844 244deg, #c99bb3 270deg, #6c93cf 295deg, #4f86d6 360deg)";
+    }
+    const stops = Array.from({ length: 97 }, (_, step) => {
+      const color = sceneSkyTicks[(step + 48) % 96];
+      const deg = (step / 96) * 360;
+      return `${color} ${deg.toFixed(2)}deg`;
+    });
+    return `conic-gradient(from 0deg, ${stops.join(", ")})`;
+  });
   let sceneMarkerColor = $derived(
     sceneSkyTicks[Math.min(95, Math.floor(sceneMinute / 15))] || "#687083"
   );
-  let sceneDaylightMix = $derived.by(() => {
+  let sceneThumbColor = $derived(skyColorAtMinute(sceneMinute));
+  let sceneSunTimes = $derived.by(() => {
     const parseHour = (value?: string) => {
       const match = value?.match(/T(\d{2}):(\d{2})/);
       return match ? Number(match[1]) + Number(match[2]) / 60 : null;
     };
-    const sunrise = parseHour(live.weather?.sunrise);
-    const sunset = parseHour(live.weather?.sunset);
-    const sunriseMinute = (sunrise ?? 6) * 60;
-    const sunsetMinute = (sunset ?? 18) * 60;
+    return {
+      sunrise: parseHour(live.weather?.sunrise) ?? 5.75,
+      sunset: parseHour(live.weather?.sunset) ?? 17.75,
+    };
+  });
+  let sceneDaylightMix = $derived.by(() => {
+    const sunriseMinute = sceneSunTimes.sunrise * 60;
+    const sunsetMinute = sceneSunTimes.sunset * 60;
     const smoothStep = (value: number) => {
       const progress = Math.max(0, Math.min(1, value));
       return progress * progress * (3 - 2 * progress);
@@ -101,6 +124,19 @@
     const morning = smoothStep((sceneMinute - (sunriseMinute - fadeMinutes / 2)) / fadeMinutes);
     const evening = 1 - smoothStep((sceneMinute - (sunsetMinute - fadeMinutes / 2)) / fadeMinutes);
     return Math.min(morning, evening);
+  });
+  let scenePeriodLabel = $derived.by(() => {
+    const hour = sceneMinute / 60;
+    const { sunrise, sunset } = sceneSunTimes;
+    const isId = locale.state.language === "id";
+    if (hour < sunrise - 0.5) return isId ? "Malam" : "Night";
+    if (hour < sunrise + 0.75) return isId ? "Fajar" : "Dawn";
+    if (hour < 11.5) return isId ? "Pagi" : "Morning";
+    if (hour < 14) return isId ? "Siang" : "Midday";
+    if (hour < sunset - 0.75) return isId ? "Sore" : "Afternoon";
+    if (hour < sunset + 0.75) return isId ? "Senja" : "Dusk";
+    if (hour < 22) return isId ? "Malam" : "Evening";
+    return isId ? "Malam" : "Night";
   });
   let sceneMarkerTint = $derived(
     `color-mix(in srgb, ${sceneMarkerColor} ${30 + sceneDaylightMix * 42}%, color-mix(in srgb, #c9bdf5 ${100 - sceneDaylightMix * 100}%, #e8f0ff))`
@@ -173,6 +209,150 @@
 
     return parts.join(" · ");
   });
+
+  function parseHexColor(hex: string): [number, number, number] {
+    const value = Number.parseInt(hex.slice(1), 16);
+    return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+  }
+
+  function lerpHexColor(a: string, b: string, t: number): string {
+    const [r0, g0, b0] = parseHexColor(a);
+    const [r1, g1, b1] = parseHexColor(b);
+    const r = Math.round(r0 + (r1 - r0) * t);
+    const g = Math.round(g0 + (g1 - g0) * t);
+    const bl = Math.round(b0 + (b1 - b0) * t);
+    return `rgb(${r}, ${g}, ${bl})`;
+  }
+
+  function skyColorAtMinute(minute: number): string {
+    if (sceneSkyTicks.length !== 96) {
+      const norm = ((((minute - 720) % 1440) + 1440) % 1440) / 1440;
+      const stops: Array<[number, string]> = [
+        [0, "#4f86d6"],
+        [0.2, "#7aa2dc"],
+        [0.25, "#d896c8"],
+        [0.32, "#2a2b49"],
+        [0.5, "#151724"],
+        [0.68, "#262844"],
+        [0.75, "#c99bb3"],
+        [0.82, "#6c93cf"],
+        [1, "#4f86d6"],
+      ];
+      for (let i = 0; i < stops.length - 1; i++) {
+        const [t0, c0] = stops[i];
+        const [t1, c1] = stops[i + 1];
+        if (norm >= t0 && norm <= t1) {
+          return lerpHexColor(c0, c1, (norm - t0) / (t1 - t0));
+        }
+      }
+      return "#4f86d6";
+    }
+    const wrapped = ((minute % 1440) + 1440) % 1440;
+    const exact = wrapped / 15;
+    const i0 = Math.floor(exact) % 96;
+    const i1 = (i0 + 1) % 96;
+    return lerpHexColor(sceneSkyTicks[i0], sceneSkyTicks[i1], exact - Math.floor(exact));
+  }
+
+  function updateDialFromPointer(clientX: number, clientY: number) {
+    if (!sceneDialElement) return;
+    const rect = sceneDialElement.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let angle = Math.atan2(clientX - cx, -(clientY - cy));
+    if (angle < 0) angle += Math.PI * 2;
+    selectedSceneMinute = Math.round((angle / (Math.PI * 2)) * 1440 + 720) % 1440;
+  }
+
+  function releaseDialCapture() {
+    if (sceneDialElement && dialPointerId !== null) {
+      try {
+        if (sceneDialElement.hasPointerCapture(dialPointerId)) {
+          sceneDialElement.releasePointerCapture(dialPointerId);
+        }
+      } catch {
+        // Ignore if pointer capture was already released
+      }
+    }
+    dialDragging = false;
+    dialPointerId = null;
+  }
+
+  function onSceneDialPointerDown(event: PointerEvent) {
+    if (!sceneDialElement) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+
+    const rect = sceneDialElement.getBoundingClientRect();
+    const dist = Math.hypot(
+      event.clientX - (rect.left + rect.width / 2),
+      event.clientY - (rect.top + rect.height / 2)
+    );
+    const outerRadius = rect.width / 2;
+    const innerRadius = outerRadius - 24;
+
+    if (dist < innerRadius - 12 || dist > outerRadius + 18) return;
+
+    event.preventDefault();
+    dialDragging = true;
+    dialPointerId = event.pointerId;
+    try {
+      sceneDialElement.setPointerCapture(event.pointerId);
+    } catch {
+      // Fallback safely when pointer capture isn't supported
+    }
+    updateDialFromPointer(event.clientX, event.clientY);
+  }
+
+  function onSceneDialPointerMove(event: PointerEvent) {
+    if (!dialDragging || dialPointerId === null || event.pointerId !== dialPointerId) return;
+    event.preventDefault();
+    updateDialFromPointer(event.clientX, event.clientY);
+  }
+
+  function onSceneDialPointerEnd(event?: PointerEvent) {
+    if (event && dialPointerId !== null && event.pointerId !== dialPointerId) return;
+    releaseDialCapture();
+  }
+
+  function onSceneDialKeyDown(event: KeyboardEvent) {
+    const step = event.shiftKey ? 60 : 15;
+    if (event.key === "ArrowRight" || event.key === "ArrowUp") {
+      event.preventDefault();
+      selectedSceneMinute = ((sceneMinute + step) % 1440 + 1440) % 1440;
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
+      event.preventDefault();
+      selectedSceneMinute = ((sceneMinute - step) % 1440 + 1440) % 1440;
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      selectedSceneMinute = 0;
+    } else if (event.key === "End") {
+      event.preventDefault();
+      selectedSceneMinute = 1439;
+    }
+  }
+
+  function onWindowPointerDown(event: PointerEvent) {
+    if (!sceneTimeDetails?.open || dialDragging) return;
+    if (event.target instanceof Node && sceneTimeDetails.contains(event.target)) return;
+    sceneTimeDetails.open = false;
+  }
+
+  function onWindowKeyDown(event: KeyboardEvent) {
+    if (event.key === "Escape" && sceneTimeDetails?.open) {
+      sceneTimeDetails.open = false;
+    }
+  }
+
+  function onWindowBlur() {
+    onPhotoCarouselPointerEnd();
+    releaseDialCapture();
+    window.clearTimeout(sceneBlurCloseTimer);
+    sceneBlurCloseTimer = window.setTimeout(() => {
+      if (sceneTimeDetails?.open && document.activeElement === sceneFrame) {
+        sceneTimeDetails.open = false;
+      }
+    }, 0);
+  }
 
   function normalizePhotoCarouselScroll() {
     if (!photoCarousel || photos.length < 2 || photoLoopWidth <= 0) return;
@@ -729,6 +909,8 @@
       window.clearTimeout(photoCarouselSettleTimer);
       window.clearTimeout(photoCarouselClickResetTimer);
       window.clearTimeout(swipeHintTimer);
+      window.clearTimeout(sceneBlurCloseTimer);
+      releaseDialCapture();
     };
   });
 
@@ -903,17 +1085,6 @@
       if (colors.length === 96) sceneSkyTicks = colors;
       return;
     }
-    if (data.type === "tugu-scene-sky" && Array.isArray(data.colors) && data.colors.length === 3) {
-      const [top, middle, bottom] = data.colors;
-      if (
-        typeof top === "string" && /^#[\da-f]{6}$/i.test(top) &&
-        typeof middle === "string" && /^#[\da-f]{6}$/i.test(middle) &&
-        typeof bottom === "string" && /^#[\da-f]{6}$/i.test(bottom)
-      ) {
-        sceneSkyColors = { top, middle, bottom };
-      }
-      return;
-    }
     if (data.type !== "tugu-scene-density" || !Array.isArray(data.points)) return;
     densityPoints = data.points.filter((point): point is DensityPoint => {
       if (!point || typeof point !== "object") return false;
@@ -982,7 +1153,7 @@
       bind:this={sceneFrame}
       onload={onSceneFrameLoad}
     ></iframe>
-    <div class="scene-size-control" class:controls-visible={sceneControlsVisible}>
+    <div class={{ "scene-size-control": true, "controls-visible": sceneControlsVisible }}>
       <PanelControls
         size={sceneSize}
         expandLabel={text.sceneExpand}
@@ -1035,7 +1206,7 @@
         aria-valuetext={densityValueText}
       />
     </div>
-    <details class="scene-time-details">
+    <details class="scene-time-details" bind:this={sceneTimeDetails}>
       <summary
         class="scene-time-toggle"
         aria-label={`Scene time ${sceneTimeLabel} ${text.sceneTimeZone} ${text.gmtOffset} (${selectedSceneMinute === null ? text.sceneLocalTime : text.sceneTimePreview}); show details`}
@@ -1046,29 +1217,56 @@
         <span>{sceneTimeLabel} <small>{text.sceneTimeZone}</small></span>
         <span class="scene-time-chevron" aria-hidden="true"></span>
       </summary>
-      <div
-        class="scene-time-popover"
-        style={`--scene-sky-top:${sceneSkyColors.top};--scene-sky-middle:${sceneSkyColors.middle};--scene-sky-bottom:${sceneSkyColors.bottom}`}
-      >
-        <div class="scene-dial" style={`--dial-angle:${(sceneMinute / 1440) * 360}deg`}>
-          <div class="scene-dial-inner">
-            <strong>{sceneTimeLabel}</strong>
-            <span>{selectedSceneMinute === null ? text.sceneLocalTime : text.sceneTimePreview}</span>
-            <small>{text.sceneTimeZone} {text.gmtOffset}</small>
+      <div class="scene-time-popover">
+        <div
+          class={{ "scene-dial": true, "is-dragging": dialDragging }}
+          style={`--dial-gradient:${sceneDialGradient};--thumb-angle:${sceneDialAngle}deg;--now-angle:${sceneNowAngle}deg;--thumb-color:${sceneThumbColor}`}
+          role="slider"
+          tabindex="0"
+          aria-label={text.chooseSceneTime}
+          aria-valuemin="0"
+          aria-valuemax="1439"
+          aria-valuenow={sceneMinute}
+          aria-valuetext={densityValueText}
+          bind:this={sceneDialElement}
+          onpointerdown={onSceneDialPointerDown}
+          onpointermove={onSceneDialPointerMove}
+          onpointerup={onSceneDialPointerEnd}
+          onpointercancel={onSceneDialPointerEnd}
+          onkeydown={onSceneDialKeyDown}
+        >
+          <div class="scene-dial-track" aria-hidden="true"></div>
+          <div class="scene-dial-ticks" aria-hidden="true">
+            <span class="tick-top"></span>
+            <span class="tick-right"></span>
+            <span class="tick-bottom"></span>
+            <span class="tick-left"></span>
           </div>
+          <span class="scene-dial-now" aria-hidden="true"></span>
+          <div class="scene-dial-center" aria-hidden="true">
+            <strong class="scene-dial-time">{sceneTimeLabel}</strong>
+            <span class="scene-dial-period">{scenePeriodLabel}</span>
+          </div>
+          <span class={{ "scene-dial-thumb": true, "is-dragging": dialDragging }} aria-hidden="true"></span>
         </div>
-        <div class="scene-density-summary">
-          <span>{text.estimatedDensity}</span>
-          {#if currentDensity}
-            <strong>{densitySummary}</strong>
+
+        <div class="scene-time-footer">
+          {#if selectedSceneMinute !== null}
+            <button
+              type="button"
+              class="scene-time-reset"
+              onclick={() => (selectedSceneMinute = null)}
+            >
+              {locale.state.language === "id" ? "Kembali ke sekarang" : "Back to now"}
+            </button>
           {:else}
-            <strong>{text.densityUnavailable}</strong>
+            <p class="scene-time-now">
+              <span class="scene-time-now-dot" aria-hidden="true"></span>
+              <span>{locale.state.language === "id" ? "Sekarang, di Yogyakarta" : "Now, in Yogyakarta"}</span>
+            </p>
           {/if}
-          <small>{text.densityLegend}</small>
+          <p class="scene-density-line" aria-live="polite">{densitySummary}</p>
         </div>
-        {#if selectedSceneMinute !== null}
-          <button class="scene-time-reset" onclick={() => (selectedSceneMinute = null)}>{text.useLocalTime}</button>
-        {/if}
       </div>
     </details>
   </div>
@@ -1207,12 +1405,14 @@
 
 <svelte:window
   onmessage={onSceneMessage}
+  onpointerdown={onWindowPointerDown}
+  onkeydown={onWindowKeyDown}
   onpointermove={onPhotoCarouselPointerMove}
   onpointerup={onPhotoCarouselPointerEnd}
   onpointercancel={onPhotoCarouselPointerEnd}
   ontouchend={onPhotoCarouselPointerEnd}
   ontouchcancel={onPhotoCarouselPointerEnd}
-  onblur={() => onPhotoCarouselPointerEnd()}
+  onblur={onWindowBlur}
 />
 
 <style>
@@ -1248,17 +1448,181 @@
   .scene-time-marker { width: 7px; height: 7px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 8px rgb(239 68 68 / 55%); }
   .scene-time-chevron { display: inline-block; flex: 0 0 7px; width: 7px; height: 7px; margin-left: 3px; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: translateY(-1px) rotate(45deg); transition: transform .18s ease; }
   .scene-time-details[open] .scene-time-chevron { transform: translateY(1px) rotate(225deg); }
-  .scene-time-popover { position: absolute; z-index: 20; right: 0; bottom: calc(100% + 12px); display: grid; justify-items: center; gap: 16px; width: min(270px, calc(100vw - 40px)); padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(145deg, rgb(17 18 22 / 65%), rgb(17 18 22 / 82%)), linear-gradient(145deg, var(--scene-sky-top), var(--scene-sky-middle) 55%, var(--scene-sky-bottom)); box-shadow: 0 18px 48px #0009; }
-  .scene-dial { display: grid; width: 132px; aspect-ratio: 1; place-items: center; border-radius: 50%; background: conic-gradient(from -90deg, var(--accent) var(--dial-angle), #333632 0); }
-  .scene-dial-inner { display: grid; width: calc(100% - 12px); height: calc(100% - 12px); place-content: center; gap: 2px; border-radius: 50%; background: linear-gradient(145deg, rgb(23 24 23 / 82%), rgb(23 24 23 / 92%)), linear-gradient(145deg, var(--scene-sky-top), var(--scene-sky-middle), var(--scene-sky-bottom)); text-align: center; }
-  .scene-dial-inner strong { font-size: 25px; font-variant-numeric: tabular-nums; font-weight: 500; letter-spacing: -.04em; }
-  .scene-dial-inner span { color: var(--muted); font-size: 11px; }
-  .scene-dial-inner small { color: var(--muted); font-size: 9.5px; font-variant-numeric: tabular-nums; }
-  .scene-density-summary { display: grid; gap: 4px; width: 100%; text-align: center; }
-  .scene-density-summary span { color: var(--muted); font-size: 11px; }
-  .scene-density-summary strong { font-size: 12px; font-weight: 500; }
-  .scene-density-summary small { color: var(--muted); font-size: 10px; }
-  .scene-time-reset { padding: 5px 0; border: 0; background: none; color: var(--accent); cursor: pointer; font-size: 11px; }
+  .scene-time-popover {
+    position: absolute;
+    z-index: 20;
+    right: 0;
+    bottom: calc(100% + 12px);
+    display: grid;
+    justify-items: center;
+    gap: 18px;
+    width: min(268px, calc(100vw - 32px));
+    padding: 22px 20px 18px;
+    border: 1px solid rgb(255 255 255 / 0.08);
+    border-radius: 22px;
+    background: rgb(20 20 22 / 0.94);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 18px 48px rgb(0 0 0 / 0.62);
+    transform-origin: bottom right;
+  }
+  .scene-time-details[open] .scene-time-popover { animation: scene-popover-in 0.16s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  @keyframes scene-popover-in {
+    from { opacity: 0; transform: translateY(6px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .scene-dial {
+    --dial-size: 184px;
+    --dial-track: 18px;
+    --dial-thumb: 26px;
+    --dial-radius: calc((var(--dial-size) - var(--dial-track)) / 2);
+    --now-radius: calc(var(--dial-size) / 2 - var(--dial-track) - 14px);
+    position: relative;
+    width: var(--dial-size);
+    height: var(--dial-size);
+    border-radius: 50%;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .scene-dial.is-dragging { cursor: grabbing; }
+  .scene-dial:focus-visible { outline: 2px solid rgb(255 255 255 / 0.45); outline-offset: 6px; }
+  .scene-dial-track {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: var(--dial-gradient);
+    -webkit-mask: radial-gradient(
+      farthest-side,
+      transparent calc(100% - var(--dial-track)),
+      #000 calc(100% - var(--dial-track) + 0.75px)
+    );
+    mask: radial-gradient(
+      farthest-side,
+      transparent calc(100% - var(--dial-track)),
+      #000 calc(100% - var(--dial-track) + 0.75px)
+    );
+    pointer-events: none;
+  }
+  .scene-dial-ticks {
+    position: absolute;
+    inset: var(--dial-track);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  .scene-dial-ticks span {
+    position: absolute;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.24);
+  }
+  .scene-dial-ticks .tick-top { top: 4px; left: 50%; width: 2px; height: 7px; transform: translateX(-50%); }
+  .scene-dial-ticks .tick-bottom { bottom: 4px; left: 50%; width: 2px; height: 7px; transform: translateX(-50%); }
+  .scene-dial-ticks .tick-left { left: 4px; top: 50%; width: 7px; height: 2px; transform: translateY(-50%); }
+  .scene-dial-ticks .tick-right { right: 4px; top: 50%; width: 7px; height: 2px; transform: translateY(-50%); }
+  .scene-dial-now {
+    position: absolute;
+    z-index: 2;
+    top: 50%;
+    left: 50%;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 0.72);
+    transform: translate(-50%, -50%) rotate(var(--now-angle)) translateY(calc(var(--now-radius) * -1));
+    pointer-events: none;
+  }
+  .scene-dial-center {
+    position: absolute;
+    inset: var(--dial-track);
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 2px;
+    text-align: center;
+    pointer-events: none;
+  }
+  .scene-dial-time {
+    color: #f4f4f6;
+    font-size: 32px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    line-height: 1.05;
+    letter-spacing: -0.04em;
+  }
+  .scene-dial-period {
+    color: #9a9da6;
+    font-size: 12px;
+    line-height: 1.25;
+  }
+  .scene-dial-thumb {
+    position: absolute;
+    z-index: 3;
+    top: 50%;
+    left: 50%;
+    width: var(--dial-thumb);
+    height: var(--dial-thumb);
+    box-sizing: border-box;
+    border: 2.5px solid #f4f5f7;
+    border-radius: 50%;
+    background: var(--thumb-color);
+    box-shadow: 0 2px 10px rgb(0 0 0 / 0.5);
+    transform: translate(-50%, -50%) rotate(var(--thumb-angle)) translateY(calc(var(--dial-radius) * -1));
+    transition: background-color 0.12s ease, box-shadow 0.15s ease;
+    pointer-events: none;
+  }
+  .scene-dial-thumb.is-dragging {
+    box-shadow: 0 0 0 4px rgb(255 255 255 / 0.14), 0 4px 14px rgb(0 0 0 / 0.55);
+  }
+  .scene-time-footer {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    min-height: 46px;
+    text-align: center;
+  }
+  .scene-time-now {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 6px 0 0;
+    color: #c2c5cd;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.2;
+  }
+  .scene-time-now-dot {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 7px;
+    border-radius: 50%;
+    background: #ef4444;
+    box-shadow: 0 0 8px rgb(239 68 68 / 0.65);
+  }
+  .scene-time-reset {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 7px 18px;
+    border: 1px solid rgb(255 255 255 / 0.08);
+    border-radius: 999px;
+    background: #27282c;
+    color: #f0f1f4;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.2;
+    transition: background-color 0.16s ease, border-color 0.16s ease;
+  }
+  .scene-time-reset:hover { background: #323339; border-color: rgb(255 255 255 / 0.16); }
+  .scene-time-reset:focus-visible { outline: 2px solid rgb(255 255 255 / 0.45); outline-offset: 2px; }
+  .scene-density-line {
+    margin: 0;
+    color: #7d808a;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
   .now-grid > div { min-width: 0; }
   .activity-link { display: flex; align-items: baseline; gap: 5px; width: fit-content; max-width: 100%; color: inherit; text-decoration-color: var(--line); text-underline-offset: 3px; }
   .activity-copy, .activity-description, .weather-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1300,5 +1664,26 @@
     .panel-maximized .scene-viewport { height: min(62vh, 500px); height: min(62dvh, 500px); }
   }
   @media (min-width: 621px) { .scene-swipe-hint { display: none; } }
-  @media (prefers-reduced-motion: reduce) { .photo-marquee { scroll-behavior: auto; } }
+  @media (prefers-reduced-motion: reduce) {
+    .photo-marquee { scroll-behavior: auto; }
+    .scene-time-details[open] .scene-time-popover { animation: none; }
+  }
+  @media (max-width: 620px), (hover: none) and (pointer: coarse) {
+    .scene-size-control {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+    .scene-size-control :global(button) {
+      width: 32px;
+      height: 32px;
+      min-width: 0;
+      min-height: 0;
+      padding: 0;
+    }
+    .scene-size-control :global(svg) {
+      width: 13px;
+      height: 13px;
+    }
+  }
 </style>
