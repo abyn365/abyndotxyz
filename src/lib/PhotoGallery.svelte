@@ -75,6 +75,11 @@
     );
   }
 
+  function photoTooltip(photo: GalleryPhoto): string {
+    const label = photo.title?.trim() || photo.description?.trim() || text.photosTitle;
+    return `${text.viewPhoto}: ${label}`;
+  }
+
   function syncHash() {
     const previous = selected;
     let id = "";
@@ -355,7 +360,8 @@
             class="photo-tile"
             href="#{encodeURIComponent(item.photo.id)}"
             onclick={(event) => { event.preventDefault(); openPhoto(item.photo); }}
-            aria-label={`${text.viewPhoto}: ${item.photo.description || text.photosTitle}`}
+            aria-label={photoTooltip(item.photo)}
+            data-tooltip={photoTooltip(item.photo)}
           >
             <img src={item.photo.url} alt={item.photo.description || text.photosTitle} loading="lazy" />
           </a>

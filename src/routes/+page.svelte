@@ -1123,7 +1123,7 @@
       5: text.competingIn,
     }[activity.type ?? -1] || text.using;
     const subject = activity.details || activity.name;
-    return `${action} ${subject}${activity.state ? ` · ${activity.state}` : ""}`;
+    return `${action}: ${subject}${activity.state ? ` · ${activity.state}` : ""}`;
   }
 
   function statusLabel(status?: Presence["status"]): string {
@@ -1133,6 +1133,11 @@
       dnd: text.doNotDisturb,
       offline: text.offline,
     }[status || "offline"];
+  }
+
+  function photoTooltip(photo: PreviewPhoto): string {
+    const label = photo.title?.trim() || photo.description.trim() || photo.id;
+    return `${text.viewPhoto}: ${label}`;
   }
 </script>
 
@@ -1166,6 +1171,8 @@
       class="scene-frame"
       src="/tugu-yogyakarta.html"
       title="Live pixel-art scene of Yogyakarta"
+      aria-label="Live pixel-art scene of Yogyakarta"
+      data-no-tooltip
       loading="lazy"
       allow="fullscreen"
       bind:this={sceneFrame}
@@ -1241,6 +1248,7 @@
           style={`--dial-gradient:${sceneDialGradient};--thumb-angle:${sceneDialAngle}deg;--now-angle:${sceneNowAngle}deg;--thumb-color:${sceneThumbColor}`}
           role="slider"
           tabindex="0"
+          data-no-tooltip
           aria-label={text.chooseSceneTime}
           aria-valuemin="0"
           aria-valuemax="1439"
@@ -1395,7 +1403,8 @@
                 href={`/photos#${encodeURIComponent(photo.id)}`}
                 draggable={false}
                 tabindex={copyIndex !== primaryCopyIndex ? -1 : undefined}
-                aria-label={copyIndex === primaryCopyIndex ? `${text.viewPhoto}: ${photo.description || photo.id}` : undefined}
+                aria-label={copyIndex === primaryCopyIndex ? photoTooltip(photo) : undefined}
+                data-tooltip={photoTooltip(photo)}
               >
                 <img
                   src={photo.url}

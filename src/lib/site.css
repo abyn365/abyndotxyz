@@ -160,6 +160,29 @@ h3 { font-size: 15px; font-weight: 550; }
 }
 .site-tooltip[hidden] { display: none; }
 
+@media (hover: none), (pointer: coarse) {
+  a[data-tooltip],
+  button[data-tooltip],
+  summary[data-tooltip],
+  [role="button"][data-tooltip] {
+    -webkit-touch-callout: none;
+  }
+
+  button[data-tooltip],
+  summary[data-tooltip],
+  [role="button"][data-tooltip],
+  a[data-tooltip] img {
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  a[data-native-contextmenu] {
+    -webkit-touch-callout: default;
+  }
+}
+
 @media (max-width: 380px) {
   .site-frame { width: calc(100% - 24px); }
   .site-header { gap: 8px; }
