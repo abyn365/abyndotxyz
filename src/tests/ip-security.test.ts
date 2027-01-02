@@ -538,5 +538,16 @@ describe("site-wide IP ban hook", () => {
     database.failBanLookup = false;
     const privateMedia = await runSiteHandle("/api/media/private.jpg", "198.51.100.14", false);
     expect(privateMedia.status).toBe(403);
+
+    const storageApi = await runSiteHandle("/api/storage/r2/misc/file.txt", "198.51.100.15", false);
+    expect(storageApi.status).toBe(200);
+    database.bans.set("198.51.100.16", {
+      ip: "198.51.100.16",
+      reason: "abuse",
+      created_at: Date.now(),
+      created_by: "admin",
+    });
+    const bannedStorageApi = await runSiteHandle("/api/storage/r2/misc/file.txt", "198.51.100.16", false);
+    expect(bannedStorageApi.status).toBe(403);
   });
 });

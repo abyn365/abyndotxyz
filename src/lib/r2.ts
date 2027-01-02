@@ -20,6 +20,18 @@ export function getFileUrl(path: string): string {
   return `${base}/${encodedPath}`;
 }
 
+export function isPublicMediaKey(parts: string[]): boolean {
+  if (
+    parts.some((part) => !part || part === "." || part === ".." || part.includes("\0") || part.includes("\\"))
+  ) {
+    return false;
+  }
+  return (
+    (parts[0] === "blog" && parts[1] === "assets" && parts.length >= 3) ||
+    (parts[0] === "misc" && parts.length === 2)
+  );
+}
+
 export function migrateLegacyR2Url(value: string): string {
   try {
     const url = new URL(value);

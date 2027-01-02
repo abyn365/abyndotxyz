@@ -1,5 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { migrateLegacyR2Url, migrateLegacyR2Urls } from "../lib/r2";
+import { isPublicMediaKey, migrateLegacyR2Url, migrateLegacyR2Urls } from "../lib/r2";
+
+describe("public R2 media keys", () => {
+  test("allows blog assets and single-segment miscellaneous files", () => {
+    expect(isPublicMediaKey(["blog", "assets", "cover.png"])).toBe(true);
+    expect(isPublicMediaKey(["misc", "1798842400647-file.png"])).toBe(true);
+  });
+
+  test("rejects other prefixes, unsafe paths, and nested misc keys", () => {
+    expect(isPublicMediaKey(["private", "secret.txt"])).toBe(false);
+    expect(isPublicMediaKey(["misc", ".."])).toBe(false);
+    expect(isPublicMediaKey(["misc", "folder", "file.png"])).toBe(false);
+  });
+});
 
 describe("legacy R2 asset URLs", () => {
   test("routes old signed R2 object URLs through the Worker", () => {

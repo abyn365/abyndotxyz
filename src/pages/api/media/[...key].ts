@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getCloudflareBindings } from "../../../lib/cloudflare";
+import { isPublicMediaKey } from "../../../lib/r2";
 
 export default async function handler(
   req: NextApiRequest,
@@ -13,11 +14,7 @@ export default async function handler(
 
   const segments = req.query.key;
   const keyParts = Array.isArray(segments) ? segments : [segments || ""];
-  if (
-    keyParts.some((part) => part === "." || part === ".." || part.includes("\0")) ||
-    keyParts[0] !== "blog" ||
-    keyParts[1] !== "assets"
-  ) {
+  if (!isPublicMediaKey(keyParts)) {
     res.status(404).end();
     return;
   }
@@ -30,7 +27,16 @@ export default async function handler(
       return;
     }
 
-    res.setHeader("Content-Type", object.httpMetadata?.contentType || "application/octet-stream");
+    const contentType = object.httpMetadata?.contentType || "application/octet-stream";
+    res.setHeader("Content-Type", contentType);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    if (
+      keyParts[0] === "misc" &&
+      !/^image\/(?:png|jpeg|gif|webp|avif)$/i.test(contentType)
+    ) {
+      const fileName = keyParts[1].replace(/[^a-zA-Z0-9._-]/g, "_") || "download";
+      res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+    }
     res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
     res.setHeader("ETag", object.httpEtag);
     if (req.method === "HEAD") {

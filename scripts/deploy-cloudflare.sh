@@ -135,7 +135,18 @@ save_public_site_key() {
   '
 }
 
-trap 'unset ADMIN_PASSWORD ADMIN_PASSWORD_CONFIRM ADMIN_PASSWORD_HASH TURNSTILE_SECRET_KEY; unset pending_secret_values' EXIT
+save_storage_api_key() {
+  MEDIA_STORAGE_API_KEY="$MEDIA_STORAGE_API_KEY" bun -e '
+    const path = ".env.local";
+    const current = await Bun.file(path).text().catch(() => "");
+    const lines = current.split(/\r?\n/).filter((line) => !line.startsWith("MEDIA_STORAGE_API_KEY="));
+    lines.push(`MEDIA_STORAGE_API_KEY=${JSON.stringify(process.env.MEDIA_STORAGE_API_KEY)}`);
+    await Bun.write(path, `${lines.filter(Boolean).join("\n")}\n`);
+  '
+  chmod 600 .env.local
+}
+
+trap 'unset ADMIN_PASSWORD ADMIN_PASSWORD_CONFIRM ADMIN_PASSWORD_HASH TURNSTILE_SECRET_KEY MEDIA_STORAGE_API_KEY; unset pending_secret_values' EXIT
 
 if [[ -n "$(git status --porcelain)" ]]; then
   echo "This working tree has uncommitted changes; deployment includes all of them:"
@@ -199,6 +210,18 @@ if [[ -z "${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}" ]]; then
   done
 fi
 
+if [[ -z "${MEDIA_STORAGE_ALLOWED_ORIGINS:-}" ]]; then
+  for env_file in .env.local .env; do
+    if [[ -f "$env_file" ]]; then
+      MEDIA_STORAGE_ALLOWED_ORIGINS="$(
+        unset MEDIA_STORAGE_ALLOWED_ORIGINS
+        bun --env-file="$env_file" -e 'process.stdout.write(process.env.MEDIA_STORAGE_ALLOWED_ORIGINS ?? "")'
+      )"
+      [[ -n "$MEDIA_STORAGE_ALLOWED_ORIGINS" ]] && break
+    fi
+  done
+fi
+
 if [[ -z "${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}" ]]; then
   require_interactive_input "NEXT_PUBLIC_TURNSTILE_SITE_KEY"
   read -r -p "Turnstile public site key: " NEXT_PUBLIC_TURNSTILE_SITE_KEY
@@ -210,6 +233,35 @@ else
   echo "Using the existing Turnstile site key from NEXT_PUBLIC_TURNSTILE_SITE_KEY or TURNSTILE_SITE_KEY."
 fi
 save_public_site_key
+
+MEDIA_STORAGE_ALLOWED_ORIGINS="$MEDIA_STORAGE_ALLOWED_ORIGINS" bun -e '
+  const configPath = "cloudflare.config.ts";
+  const config = await Bun.file(configPath).text();
+  const configLines = config.split(/\r?\n/);
+  const configIndexes = configLines.flatMap((line, index) =>
+    /^\s*MEDIA_STORAGE_ALLOWED_ORIGINS:\s*\{/.test(line) ? [index] : []
+  );
+  if (configIndexes.length !== 1) {
+    throw new Error("cloudflare.config.ts must have exactly one MEDIA_STORAGE_ALLOWED_ORIGINS entry.");
+  }
+  const configIndex = configIndexes[0];
+  const indent = configLines[configIndex].match(/^\s*/)[0];
+  configLines[configIndex] = `${indent}MEDIA_STORAGE_ALLOWED_ORIGINS: { type: "text", value: ${JSON.stringify(process.env.MEDIA_STORAGE_ALLOWED_ORIGINS)} },`;
+  await Bun.write(configPath, `${configLines.join("\n").replace(/\n+$/, "")}\n`);
+
+  const wranglerPath = "wrangler.toml";
+  const wrangler = await Bun.file(wranglerPath).text();
+  const wranglerLines = wrangler.split(/\r?\n/);
+  const wranglerIndexes = wranglerLines.flatMap((line, index) =>
+    /^\s*MEDIA_STORAGE_ALLOWED_ORIGINS\s*=/.test(line) ? [index] : []
+  );
+  if (wranglerIndexes.length !== 1) {
+    throw new Error("wrangler.toml must have exactly one MEDIA_STORAGE_ALLOWED_ORIGINS entry.");
+  }
+  wranglerLines[wranglerIndexes[0]] = `MEDIA_STORAGE_ALLOWED_ORIGINS = ${JSON.stringify(process.env.MEDIA_STORAGE_ALLOWED_ORIGINS)}`;
+  await Bun.write(wranglerPath, `${wranglerLines.join("\n").replace(/\n+$/, "")}\n`);
+'
+export MEDIA_STORAGE_ALLOWED_ORIGINS
 
 NEXT_PUBLIC_TURNSTILE_SITE_KEY="$NEXT_PUBLIC_TURNSTILE_SITE_KEY" bun -e '
   const path = "cloudflare.config.ts";
@@ -340,6 +392,32 @@ if ! worker_has_secret ADMIN_PASSWORD_HASH || [[ "${ROTATE_ADMIN_PASSWORD:-0}" =
     echo "Admin password hash must use PBKDF2-SHA-256 with 100,000 iterations." >&2
     exit 1
   fi
+fi
+
+if worker_has_secret MEDIA_STORAGE_API_KEY && [[ "${ROTATE_MEDIA_STORAGE_API_KEY:-0}" != "1" ]]; then
+  echo "Keeping existing Worker secret MEDIA_STORAGE_API_KEY. Set ROTATE_MEDIA_STORAGE_API_KEY=1 to replace it."
+else
+  if [[ "${ROTATE_MEDIA_STORAGE_API_KEY:-0}" != "1" && -z "${MEDIA_STORAGE_API_KEY:-}" ]]; then
+    for env_file in .env.local .env; do
+      if [[ -f "$env_file" ]]; then
+        MEDIA_STORAGE_API_KEY="$(
+          unset MEDIA_STORAGE_API_KEY
+          bun --env-file="$env_file" -e 'process.stdout.write(process.env.MEDIA_STORAGE_API_KEY ?? "")'
+        )"
+        [[ -n "$MEDIA_STORAGE_API_KEY" ]] && break
+      fi
+    done
+  fi
+  if [[ -z "${MEDIA_STORAGE_API_KEY:-}" ]]; then
+    MEDIA_STORAGE_API_KEY="$(bun -e 'process.stdout.write(Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, "0")).join(""))')"
+    echo "Generated a private storage API key and saved it in ignored .env.local."
+  fi
+  if [[ ! "$MEDIA_STORAGE_API_KEY" =~ ^[A-Za-z0-9_-]{32,256}$ ]]; then
+    echo "MEDIA_STORAGE_API_KEY must be 32-256 URL-safe characters." >&2
+    exit 1
+  fi
+  save_storage_api_key
+  queue_secret MEDIA_STORAGE_API_KEY "$MEDIA_STORAGE_API_KEY"
 fi
 
 echo "Running project checks and building the Worker..."

@@ -141,6 +141,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     process.env.JWT_SECRET
   );
   if (!hasAccess) {
+    if (path.startsWith("/api/storage/")) return resolve(event);
     if (path.startsWith("/api/")) {
       return new Response(
         JSON.stringify({ success: false, error: "Verify access before using the site." }),

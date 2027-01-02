@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { uploadToHuggingFace } from "../lib/huggingface-storage";
+import { getFromHuggingFace, uploadToHuggingFace } from "../lib/huggingface-storage";
 import { createMiscObjectKey } from "../lib/misc-upload";
 
 describe("Hugging Face bucket uploads", () => {
@@ -42,6 +42,23 @@ describe("Hugging Face bucket uploads", () => {
       "test-secret-key",
       customFetch,
     )).rejects.toThrow("HTTP 403: write access denied");
+  });
+
+  it("signs private bucket reads against the same path-style object URL", async () => {
+    let capturedRequest: Request | undefined;
+    const customFetch: typeof fetch = Object.assign(
+      async (request: RequestInfo | URL) => {
+        capturedRequest = request as Request;
+        return new Response("contents", { status: 200 });
+      },
+      { preconnect: () => {} },
+    );
+
+    await getFromHuggingFace("misc/test.txt", "test-access-key", "test-secret-key", customFetch);
+
+    expect(capturedRequest?.method).toBe("GET");
+    expect(capturedRequest?.url).toBe("https://ybnk.s3.hf.co/abyndotxyz/misc/test.txt");
+    expect(capturedRequest?.headers.has("authorization")).toBe(true);
   });
 });
 
