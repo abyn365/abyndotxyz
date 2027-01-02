@@ -51,6 +51,77 @@ export function advancePhotoCarouselScroll(
   return Math.min(end, current + Math.max(0, elapsedMilliseconds) * 0.04);
 }
 
+export function wrapPhotoCarouselScroll(
+  scrollLeft: number,
+  loopWidth: number,
+  baseOffset = 0,
+): number {
+  if (!Number.isFinite(loopWidth) || loopWidth <= 0) return 0;
+  const normalized = (((scrollLeft - baseOffset) % loopWidth) + loopWidth) % loopWidth;
+  return baseOffset + normalized;
+}
+
+export function getInfinitePhotoCarouselScrollTarget(
+  direction: "previous" | "next",
+  scrollLeft: number,
+  loopWidth: number,
+  step: number,
+  baseTarget?: number,
+  maxScroll?: number,
+): { start: number; target: number } {
+  if (!Number.isFinite(loopWidth) || loopWidth <= 0) {
+    return { start: 0, target: 0 };
+  }
+
+  const delta = Math.max(0, step);
+  const anchor = baseTarget ?? scrollLeft;
+  let start = scrollLeft;
+  let target = direction === "next" ? anchor + delta : anchor - delta;
+
+  // Keep rapid clicks from queuing more than one full loop ahead or behind
+  while (target - start > loopWidth) target -= loopWidth;
+  while (start - target > loopWidth) target += loopWidth;
+
+  // Shift both positions by full loop multiples so crossing either edge stays inside [0, maxScroll]
+  while (Math.min(start, target) < 0) {
+    start += loopWidth;
+    target += loopWidth;
+  }
+
+  if (typeof maxScroll === "number" && Number.isFinite(maxScroll)) {
+    const limit = Math.max(0, maxScroll);
+    while (
+      Math.max(start, target) > limit &&
+      Math.min(start, target) - loopWidth >= 0
+    ) {
+      start -= loopWidth;
+      target -= loopWidth;
+    }
+    if (Math.max(start, target) > limit) {
+      target = Math.max(0, Math.min(target, limit));
+      start = Math.max(0, Math.min(start, limit));
+    }
+  } else {
+    while (Math.min(start, target) >= loopWidth * 2) {
+      start -= loopWidth;
+      target -= loopWidth;
+    }
+  }
+
+  return { start, target };
+}
+
+export function advanceInfinitePhotoCarouselScroll(
+  scrollLeft: number,
+  loopWidth: number,
+  elapsedMilliseconds: number,
+  baseOffset = 0,
+): number {
+  if (!Number.isFinite(loopWidth) || loopWidth <= 0) return 0;
+  const next = scrollLeft + Math.max(0, elapsedMilliseconds) * 0.04;
+  return wrapPhotoCarouselScroll(next, loopWidth, baseOffset);
+}
+
 function photoMatchesQuery(photo: GalleryPhoto, query: string): boolean {
   const date = photo.takenAt ?? photo.createdAt;
   const searchable = [

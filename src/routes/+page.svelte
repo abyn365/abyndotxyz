@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { getContext, onMount, tick } from "svelte";
+  import { getContext, onMount, tick, untrack } from "svelte";
   import PanelControls from "#lib/PanelControls.svelte";
   import { copy, localizedWeather, type SiteLocaleContext } from "#lib/i18n";
   import {
-    advancePhotoCarouselScroll,
-    getPhotoCarouselScrollTarget,
+    advanceInfinitePhotoCarouselScroll,
+    getInfinitePhotoCarouselScrollTarget,
+    wrapPhotoCarouselScroll,
   } from "#lib/photo-gallery";
   import type { Activity, Presence, SiteState } from "#lib/site-state";
 
@@ -40,6 +41,17 @@
   let photosPaused = $state(false);
   let photoCarousel = $state<HTMLDivElement>();
   let photoCarouselManualTarget: number | null = null;
+  let photoLoopWidth = 0;
+  let photoLoopCopies = $state(1);
+  let primaryCopyIndex = $derived(photoLoopCopies >= 3 ? 1 : 0);
+  let photoCarouselInitialized = false;
+  let photoCarouselScrollPosition = 0;
+  let expectedAutoScrollLeft = 0;
+  let lastManualScrollLeft = 0;
+  let manualScrollMovedAt = 0;
+  let photoCarouselPointerActive = false;
+  let photoCarouselInteractUntil = 0;
+  let photoCarouselSettleTimer = 0;
   let prefersReducedMotion = $state(false);
   let photoCarouselFrame = 0;
   let previousPhotoCarouselFrame = 0;
@@ -120,6 +132,140 @@
     })
   );
 
+  function normalizePhotoCarouselScroll() {
+    if (!photoCarousel || photos.length < 2 || photoLoopWidth <= 0) return;
+    const maxScroll = Math.max(0, photoCarousel.scrollWidth - photoCarousel.clientWidth);
+    if (maxScroll < photoLoopWidth * 2) return;
+
+    const current = photoCarousel.scrollLeft;
+    if (current < photoLoopWidth || current >= photoLoopWidth * 2) {
+      const wrapped = wrapPhotoCarouselScroll(current, photoLoopWidth, photoLoopWidth);
+      if (Math.abs(current - wrapped) > 0.5) {
+        photoCarousel.scrollLeft = wrapped;
+      }
+      photoCarouselScrollPosition = photoCarousel.scrollLeft;
+      expectedAutoScrollLeft = photoCarousel.scrollLeft;
+    }
+  }
+
+  function schedulePhotoCarouselSettle() {
+    window.clearTimeout(photoCarouselSettleTimer);
+    photoCarouselSettleTimer = window.setTimeout(() => {
+      photoCarouselSettleTimer = 0;
+      if (
+        photoCarouselManualTarget === null &&
+        !photoCarouselPointerActive &&
+        performance.now() >= photoCarouselInteractUntil
+      ) {
+        normalizePhotoCarouselScroll();
+      }
+    }, 550);
+  }
+
+  function measurePhotoCarousel() {
+    if (!photoCarousel || photos.length < 2) {
+      photoLoopWidth = 0;
+      photoLoopCopies = 1;
+      photoCarouselInitialized = false;
+      return;
+    }
+
+    const groups = photoCarousel.querySelectorAll<HTMLElement>(".photo-marquee-group");
+    const firstGroup = groups[0];
+    if (!firstGroup) return;
+
+    // Measure group-to-group offset (unaffected by child rotate transforms)
+    const nextWidth = groups[1]
+      ? groups[1].getBoundingClientRect().left - firstGroup.getBoundingClientRect().left
+      : firstGroup.getBoundingClientRect().width;
+
+    if (!Number.isFinite(nextWidth) || nextWidth <= 0) return;
+    photoLoopWidth = nextWidth;
+
+    const step = nextWidth / photos.length;
+    const neededCopies = Math.max(
+      3,
+      2 + Math.ceil((photoCarousel.clientWidth + step) / nextWidth),
+    );
+    if (neededCopies !== photoLoopCopies) {
+      photoLoopCopies = neededCopies;
+      void tick().then(() => measurePhotoCarousel());
+      return;
+    }
+
+    const maxScroll = Math.max(0, photoCarousel.scrollWidth - photoCarousel.clientWidth);
+    if (!photoCarouselInitialized && maxScroll >= photoLoopWidth * 2) {
+      photoCarouselInitialized = true;
+      photoCarousel.scrollLeft = photoLoopWidth;
+      photoCarouselScrollPosition = photoCarousel.scrollLeft;
+      expectedAutoScrollLeft = photoCarousel.scrollLeft;
+    } else if (
+      photoCarouselInitialized &&
+      photoCarouselManualTarget === null &&
+      !photoCarouselPointerActive &&
+      performance.now() >= photoCarouselInteractUntil
+    ) {
+      normalizePhotoCarouselScroll();
+    }
+  }
+
+  function cancelPhotoCarouselManualScroll() {
+    photoCarouselManualTarget = null;
+    lastManualScrollLeft = 0;
+    manualScrollMovedAt = 0;
+    if (photoCarousel) {
+      photoCarouselScrollPosition = photoCarousel.scrollLeft;
+    }
+  }
+
+  function onPhotoCarouselPointerDown() {
+    cancelPhotoCarouselManualScroll();
+    photoCarouselPointerActive = true;
+    photoCarouselInteractUntil = performance.now() + 800;
+  }
+
+  function onPhotoCarouselPointerEnd() {
+    if (!photoCarouselPointerActive) return;
+    photoCarouselPointerActive = false;
+    photoCarouselInteractUntil = performance.now() + 500;
+    schedulePhotoCarouselSettle();
+  }
+
+  function onPhotoCarouselWheel(event: WheelEvent) {
+    if (Math.abs(event.deltaX) > 0 || event.shiftKey) {
+      cancelPhotoCarouselManualScroll();
+      photoCarouselInteractUntil = performance.now() + 500;
+      schedulePhotoCarouselSettle();
+    }
+  }
+
+  function onPhotoCarouselScroll() {
+    if (!photoCarousel || !photoLoopWidth || photoCarouselManualTarget !== null) return;
+    const current = photoCarousel.scrollLeft;
+    const userInteracting =
+      photoCarouselPointerActive || performance.now() < photoCarouselInteractUntil;
+
+    // Ignore programmatic scroll events emitted by the auto-scroll rAF loop
+    if (!userInteracting && Math.abs(current - expectedAutoScrollLeft) <= 2.5) {
+      return;
+    }
+
+    photoCarouselScrollPosition = current;
+    photoCarouselInteractUntil = performance.now() + 450;
+
+    // Wrap immediately only if a huge flick reaches either physical end;
+    // normal swipes settle silently inside the middle band on scrollend/timeout.
+    const maxScroll = Math.max(0, photoCarousel.scrollWidth - photoCarousel.clientWidth);
+    if (maxScroll >= photoLoopWidth * 2 && (current <= 4 || current >= maxScroll - 4)) {
+      const wrapped = wrapPhotoCarouselScroll(current, photoLoopWidth, photoLoopWidth);
+      photoCarousel.scrollLeft = wrapped;
+      photoCarouselScrollPosition = photoCarousel.scrollLeft;
+      expectedAutoScrollLeft = photoCarousel.scrollLeft;
+    }
+
+    schedulePhotoCarouselSettle();
+  }
+
   function animatePhotoCarousel(time: number) {
     if (!photoCarousel) {
       photoCarouselFrame = 0;
@@ -127,20 +273,54 @@
       return;
     }
 
+    if (!photoCarouselInitialized && photos.length > 1) {
+      measurePhotoCarousel();
+    }
+
     if (photoCarouselManualTarget !== null) {
-      if (Math.abs(photoCarousel.scrollLeft - photoCarouselManualTarget) <= 1) {
-        photoCarouselManualTarget = null;
+      if (manualScrollMovedAt === 0) manualScrollMovedAt = time;
+      const current = photoCarousel.scrollLeft;
+      const arrived = Math.abs(current - photoCarouselManualTarget) <= 1.5;
+
+      if (Math.abs(current - lastManualScrollLeft) >= 0.1) {
+        lastManualScrollLeft = current;
+        manualScrollMovedAt = time;
       }
-    } else if (!photosPaused && photos.length > 1 && !prefersReducedMotion) {
-      const maxScroll = photoCarousel.scrollWidth - photoCarousel.clientWidth;
-      const elapsed = previousPhotoCarouselFrame
-        ? Math.min(time - previousPhotoCarouselFrame, 50)
-        : 0;
-      photoCarousel.scrollLeft = advancePhotoCarouselScroll(
-        photoCarousel.scrollLeft,
-        maxScroll,
-        elapsed,
-      );
+
+      if (arrived || time - manualScrollMovedAt > 250) {
+        cancelPhotoCarouselManualScroll();
+        normalizePhotoCarouselScroll();
+        previousPhotoCarouselFrame = time;
+      }
+    } else if (
+      photoCarouselInitialized &&
+      !photosPaused &&
+      photos.length > 1 &&
+      !prefersReducedMotion &&
+      photoLoopWidth > 0
+    ) {
+      const userInteracting =
+        photoCarouselPointerActive || performance.now() < photoCarouselInteractUntil;
+
+      if (userInteracting) {
+        // Leave native touch/trackpad dragging and momentum untouched
+        photoCarouselScrollPosition = photoCarousel.scrollLeft;
+      } else {
+        const elapsed = previousPhotoCarouselFrame
+          ? Math.min(time - previousPhotoCarouselFrame, 50)
+          : 0;
+        if (Math.abs(photoCarousel.scrollLeft - photoCarouselScrollPosition) > 1.5) {
+          photoCarouselScrollPosition = photoCarousel.scrollLeft;
+        }
+        photoCarouselScrollPosition = advanceInfinitePhotoCarouselScroll(
+          photoCarouselScrollPosition,
+          photoLoopWidth,
+          elapsed,
+          photoLoopWidth,
+        );
+        photoCarousel.scrollLeft = photoCarouselScrollPosition;
+        expectedAutoScrollLeft = photoCarousel.scrollLeft;
+      }
     }
 
     previousPhotoCarouselFrame = time;
@@ -165,6 +345,8 @@
       return;
     }
     previousPhotoCarouselFrame = 0;
+    photoCarouselScrollPosition = photoCarousel.scrollLeft;
+    expectedAutoScrollLeft = photoCarousel.scrollLeft;
     photoCarouselFrame = window.requestAnimationFrame(animatePhotoCarousel);
   }
 
@@ -194,11 +376,52 @@
       console.error("Could not load home photo preview:", error);
       photosError = true;
     } finally {
+      photoLoopCopies = photos.length > 1 ? 3 : 1;
+      photoCarouselInitialized = false;
       photosLoading = false;
       await tick();
+      measurePhotoCarousel();
       startPhotoCarouselAnimation();
     }
   }
+
+  $effect(() => {
+    const container = photoCarousel;
+    const count = photos.length;
+    if (!container || count < 2) {
+      photoLoopWidth = 0;
+      photoCarouselInitialized = false;
+      return;
+    }
+
+    untrack(() => measurePhotoCarousel());
+    const observer = new ResizeObserver(() => measurePhotoCarousel());
+    observer.observe(container);
+    const firstGroup = container.querySelector<HTMLElement>(".photo-marquee-group");
+    if (firstGroup) observer.observe(firstGroup);
+
+    const handleScrollEnd = () => {
+      if (photoCarouselManualTarget === null && !photoCarouselPointerActive) {
+        normalizePhotoCarouselScroll();
+      }
+    };
+    const passiveOptions: AddEventListenerOptions = { passive: true };
+
+    container.addEventListener("pointerdown", onPhotoCarouselPointerDown, passiveOptions);
+    container.addEventListener("touchstart", onPhotoCarouselPointerDown, passiveOptions);
+    container.addEventListener("touchend", onPhotoCarouselPointerEnd, passiveOptions);
+    container.addEventListener("touchcancel", onPhotoCarouselPointerEnd, passiveOptions);
+    container.addEventListener("scrollend", handleScrollEnd);
+
+    return () => {
+      observer.disconnect();
+      container.removeEventListener("pointerdown", onPhotoCarouselPointerDown);
+      container.removeEventListener("touchstart", onPhotoCarouselPointerDown);
+      container.removeEventListener("touchend", onPhotoCarouselPointerEnd);
+      container.removeEventListener("touchcancel", onPhotoCarouselPointerEnd);
+      container.removeEventListener("scrollend", handleScrollEnd);
+    };
+  });
 
   onMount(() => {
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -232,26 +455,56 @@
       window.clearInterval(clockTimer);
       motionPreference.removeEventListener("change", updateMotionPreference);
       if (photoCarouselFrame) window.cancelAnimationFrame(photoCarouselFrame);
+      window.clearTimeout(photoCarouselSettleTimer);
       window.clearTimeout(swipeHintTimer);
     };
   });
 
   function movePhotoCarousel(direction: "previous" | "next") {
     if (!photoCarousel || photos.length < 2) return;
-    const card = photoCarousel.querySelector<HTMLElement>(".photo-marquee-card");
-    if (!card) return;
-    const gap = Number.parseFloat(getComputedStyle(photoCarousel).columnGap) || 18;
-    const step = card.getBoundingClientRect().width + gap;
-    const maxScroll = photoCarousel.scrollWidth - photoCarousel.clientWidth;
-    photoCarouselManualTarget = getPhotoCarouselScrollTarget(
+    if (!photoLoopWidth || !photoCarouselInitialized) measurePhotoCarousel();
+    if (!photoLoopWidth) return;
+
+    const firstGroup = photoCarousel.querySelector<HTMLElement>(".photo-marquee-group");
+    const card = firstGroup?.querySelector<HTMLElement>(".photo-marquee-card");
+    if (!firstGroup || !card) return;
+
+    photoCarouselInteractUntil = 0;
+    window.clearTimeout(photoCarouselSettleTimer);
+
+    const gap = Number.parseFloat(getComputedStyle(firstGroup).columnGap) || 18;
+    // Use offsetWidth instead of getBoundingClientRect().width so rotation does not inflate the step
+    const step = card.offsetWidth + gap;
+    const maxScroll = Math.max(0, photoCarousel.scrollWidth - photoCarousel.clientWidth);
+    const current = photoCarousel.scrollLeft;
+    const { start, target } = getInfinitePhotoCarouselScrollTarget(
       direction,
-      photoCarousel.scrollLeft,
-      maxScroll,
+      current,
+      photoLoopWidth,
       step,
+      photoCarouselManualTarget ?? current,
+      maxScroll,
     );
+
+    if (Math.abs(current - start) > 0.5) {
+      photoCarousel.scrollLeft = start;
+    }
+    photoCarouselScrollPosition = start;
+    expectedAutoScrollLeft = start;
+
+    if (prefersReducedMotion) {
+      photoCarousel.scrollTo({ left: target, behavior: "auto" });
+      normalizePhotoCarouselScroll();
+      cancelPhotoCarouselManualScroll();
+      return;
+    }
+
+    photoCarouselManualTarget = target;
+    lastManualScrollLeft = start;
+    manualScrollMovedAt = 0;
     startPhotoCarouselAnimation();
     photoCarousel.scrollTo({
-      left: photoCarouselManualTarget,
+      left: target,
       behavior: "smooth",
     });
   }
@@ -613,19 +866,37 @@
   {:else if photosError}
     <p class="muted">{text.photoPreviewUnavailable}</p>
   {:else if photos.length}
-    <div class="photo-marquee" bind:this={photoCarousel}>
+    <div
+      class="photo-marquee"
+      bind:this={photoCarousel}
+      onscroll={onPhotoCarouselScroll}
+      onwheel={onPhotoCarouselWheel}
+    >
       <div class="photo-marquee-track">
-        {#each photos as photo (photo.id)}
-          <a class="photo-marquee-card" href={`/photos#${encodeURIComponent(photo.id)}`} aria-label={`${text.viewPhoto}: ${photo.description || photo.id}`}>
-            <img
-              src={photo.url}
-              alt=""
-              loading="lazy"
-              style={`aspect-ratio: ${typeof photo.aspectRatio === "number" && Number.isFinite(photo.aspectRatio) && photo.aspectRatio > 0 ? photo.aspectRatio : "auto"}`}
-            />
-            <span>{photo.title || photo.description || text.viewPhoto}</span>
-            {#if photo.location || photo.album}<small>{photo.location || photo.album}</small>{/if}
-          </a>
+        {#each Array.from({ length: photoLoopCopies }, (_, copyIndex) => copyIndex) as copyIndex (copyIndex)}
+          <div
+            class={photos.length > 1 ? "photo-marquee-group is-looping" : "photo-marquee-group"}
+            aria-hidden={copyIndex !== primaryCopyIndex ? "true" : undefined}
+          >
+            {#each photos as photo (photo.id)}
+              <a
+                class="photo-marquee-card"
+                href={`/photos#${encodeURIComponent(photo.id)}`}
+                tabindex={copyIndex !== primaryCopyIndex ? -1 : undefined}
+                aria-label={copyIndex === primaryCopyIndex ? `${text.viewPhoto}: ${photo.description || photo.id}` : undefined}
+              >
+                <img
+                  src={photo.url}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  style={`aspect-ratio: ${typeof photo.aspectRatio === "number" && Number.isFinite(photo.aspectRatio) && photo.aspectRatio > 0 ? photo.aspectRatio : "auto"}`}
+                />
+                <span>{photo.title || photo.description || text.viewPhoto}</span>
+                {#if photo.location || photo.album}<small>{photo.location || photo.album}</small>{/if}
+              </a>
+            {/each}
+          </div>
         {/each}
       </div>
     </div>
@@ -637,7 +908,13 @@
   <a href="/uses"><span>{text.homeUses}</span><span class="muted">{text.homeUsesDescription}</span><b>↗</b></a>
 </section>
 
-<svelte:window onmessage={onSceneMessage} />
+<svelte:window
+  onmessage={onSceneMessage}
+  onpointerup={onPhotoCarouselPointerEnd}
+  onpointercancel={onPhotoCarouselPointerEnd}
+  ontouchend={onPhotoCarouselPointerEnd}
+  ontouchcancel={onPhotoCarouselPointerEnd}
+/>
 
 <style>
   .scene-timeline { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 14px 0 2px; }
@@ -696,7 +973,9 @@
   .photo-carousel-control svg { display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
   .photo-marquee { overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: none; scroll-behavior: auto; }
   .photo-marquee::-webkit-scrollbar { display: none; }
-  .photo-marquee-track { display: flex; align-items: flex-start; width: max-content; gap: 18px; padding: 14px 10px 24px; }
+  .photo-marquee-track { display: flex; align-items: flex-start; width: max-content; padding: 14px 10px 24px; }
+  .photo-marquee-group { display: flex; align-items: flex-start; flex: 0 0 auto; gap: 18px; }
+  .photo-marquee-group.is-looping { padding-right: 18px; }
   .photo-marquee-card { position: relative; display: grid; flex: 0 0 clamp(175px, 23vw, 230px); gap: 6px; padding: 9px 9px 11px; border: 1px solid #222; border-radius: 11px; background: #141414; transition: transform .24s cubic-bezier(.2, .8, .2, 1), border-color .2s ease; }
   .photo-marquee-card:nth-child(4n + 1) { transform: translateY(8px) rotate(-1deg); }
   .photo-marquee-card:nth-child(4n + 2) { transform: translateY(-3px) rotate(.8deg); }
