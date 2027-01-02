@@ -695,7 +695,7 @@
           <label>Date photographed<input type="date" bind:value={photoDraft.date} required /></label>
         </div>
         <label>Description<textarea bind:value={photoDraft.description} placeholder="What is happening in the photograph?"></textarea></label>
-        <label>Aspect ratio<input type="number" min="0.4" max="4" step="0.01" bind:value={photoDraft.aspectRatio} /></label>
+        <label>Aspect ratio<input type="number" min="0.4" max="4" step="0.001" bind:value={photoDraft.aspectRatio} /></label>
         <label>Album<select bind:value={photoDraft.album}><option value="">Unassigned</option>{#each albums as album}<option value={album.name}>{album.name}</option>{/each}</select></label>
         <label>Tags<input bind:value={photoDraft.tags} placeholder="city, night, travel" /></label>
         <div class="button-row"><button class="text-button" disabled={busy}>Save photo</button><button type="button" class="quiet-action" disabled={busy} onclick={() => { showPhotoForm = false; }}>Cancel</button></div>
