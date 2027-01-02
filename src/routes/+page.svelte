@@ -27,6 +27,9 @@
     album?: string;
     takenAt?: number;
   };
+
+  const PHOTO_CAROUSEL_DRAG_THRESHOLD = 5;
+
   const live = getContext<SiteState>("site-live");
   const locale = getContext<SiteLocaleContext>("site-locale");
   let text = $derived(copy[locale.state.language]);
@@ -50,6 +53,17 @@
   let lastManualScrollLeft = 0;
   let manualScrollMovedAt = 0;
   let photoCarouselPointerActive = false;
+  let photoCarouselDragging = $state(false);
+  let photoCarouselDragPointerId: number | null = null;
+  let photoCarouselDragStartX = 0;
+  let photoCarouselDragStartScrollLeft = 0;
+  let photoCarouselHasDragged = false;
+  let photoCarouselSuppressClick = false;
+  let photoCarouselClickResetTimer = 0;
+  let lastDragClientX = 0;
+  let lastDragMoveTime = 0;
+  let photoCarouselDragVelocity = 0;
+  let photoCarouselMomentumVelocity = 0;
   let photoCarouselInteractUntil = 0;
   let photoCarouselSettleTimer = 0;
   let prefersReducedMotion = $state(false);
@@ -155,6 +169,8 @@
       if (
         photoCarouselManualTarget === null &&
         !photoCarouselPointerActive &&
+        !photoCarouselDragging &&
+        photoCarouselMomentumVelocity === 0 &&
         performance.now() >= photoCarouselInteractUntil
       ) {
         normalizePhotoCarouselScroll();
@@ -203,6 +219,8 @@
       photoCarouselInitialized &&
       photoCarouselManualTarget === null &&
       !photoCarouselPointerActive &&
+      !photoCarouselDragging &&
+      photoCarouselMomentumVelocity === 0 &&
       performance.now() >= photoCarouselInteractUntil
     ) {
       normalizePhotoCarouselScroll();
@@ -218,13 +236,180 @@
     }
   }
 
-  function onPhotoCarouselPointerDown() {
+  function releasePhotoCarouselCapture(pointerId: number | null) {
+    if (!photoCarousel || pointerId === null) return;
+    try {
+      if (photoCarousel.hasPointerCapture(pointerId)) {
+        photoCarousel.releasePointerCapture(pointerId);
+      }
+    } catch {
+      // Ignore if pointer capture was already released by the browser
+    }
+  }
+
+  function onPhotoCarouselDragStart(event: DragEvent) {
+    event.preventDefault();
+  }
+
+  function onPhotoCarouselClickCapture(event: MouseEvent) {
+    if (!photoCarouselSuppressClick) return;
+    photoCarouselSuppressClick = false;
+    window.clearTimeout(photoCarouselClickResetTimer);
+    photoCarouselClickResetTimer = 0;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function onPhotoCarouselTouchStart() {
     cancelPhotoCarouselManualScroll();
+    photoCarouselMomentumVelocity = 0;
     photoCarouselPointerActive = true;
     photoCarouselInteractUntil = performance.now() + 800;
   }
 
-  function onPhotoCarouselPointerEnd() {
+  function onPhotoCarouselPointerDown(event: PointerEvent) {
+    if (!photoCarousel || photos.length < 2) return;
+
+    if (event.pointerType === "mouse") {
+      if (event.button !== 0) return;
+
+      cancelPhotoCarouselManualScroll();
+      photoCarouselMomentumVelocity = 0;
+      window.clearTimeout(photoCarouselSettleTimer);
+      window.clearTimeout(photoCarouselClickResetTimer);
+      photoCarouselClickResetTimer = 0;
+
+      photoCarouselSuppressClick = false;
+      photoCarouselHasDragged = false;
+      photoCarouselDragPointerId = event.pointerId;
+      photoCarouselDragStartX = event.clientX;
+      photoCarouselDragStartScrollLeft = photoCarousel.scrollLeft;
+      lastDragClientX = event.clientX;
+      lastDragMoveTime = performance.now();
+      photoCarouselDragVelocity = 0;
+      photoCarouselPointerActive = true;
+      photoCarouselInteractUntil = performance.now() + 800;
+      return;
+    }
+
+    onPhotoCarouselTouchStart();
+  }
+
+  function onPhotoCarouselPointerMove(event: PointerEvent) {
+    if (
+      !photoCarousel ||
+      photoCarouselDragPointerId === null ||
+      event.pointerId !== photoCarouselDragPointerId
+    ) {
+      return;
+    }
+
+    const deltaX = event.clientX - photoCarouselDragStartX;
+    if (!photoCarouselHasDragged) {
+      if (Math.abs(deltaX) <= PHOTO_CAROUSEL_DRAG_THRESHOLD) return;
+      photoCarouselHasDragged = true;
+      photoCarouselSuppressClick = true;
+      photoCarouselDragging = true;
+      try {
+        photoCarousel.setPointerCapture(event.pointerId);
+      } catch {
+        // Window listeners keep dragging working if capture is unavailable
+      }
+    }
+
+    event.preventDefault();
+
+    const now = performance.now();
+    const dt = now - lastDragMoveTime;
+    if (dt > 0 && dt < 120) {
+      const instantVelocity = (lastDragClientX - event.clientX) / dt;
+      photoCarouselDragVelocity = photoCarouselDragVelocity * 0.35 + instantVelocity * 0.65;
+    } else if (dt >= 120) {
+      photoCarouselDragVelocity = 0;
+    }
+    lastDragClientX = event.clientX;
+    lastDragMoveTime = now;
+
+    let nextScroll = photoCarouselDragStartScrollLeft - deltaX;
+    if (photoLoopWidth > 0) {
+      const maxScroll = Math.max(0, photoCarousel.scrollWidth - photoCarousel.clientWidth);
+      if (maxScroll >= photoLoopWidth * 2) {
+        while (nextScroll < photoLoopWidth) {
+          nextScroll += photoLoopWidth;
+          photoCarouselDragStartScrollLeft += photoLoopWidth;
+        }
+        while (nextScroll >= photoLoopWidth * 2) {
+          nextScroll -= photoLoopWidth;
+          photoCarouselDragStartScrollLeft -= photoLoopWidth;
+        }
+      }
+    }
+
+    photoCarousel.scrollLeft = nextScroll;
+    photoCarouselScrollPosition = photoCarousel.scrollLeft;
+    expectedAutoScrollLeft = photoCarousel.scrollLeft;
+    photoCarouselInteractUntil = now + 500;
+  }
+
+  function onPhotoCarouselPointerEnd(event?: PointerEvent | TouchEvent) {
+    if (event && "pointerId" in event && event.pointerType === "mouse") {
+      if (photoCarouselDragPointerId === null || event.pointerId !== photoCarouselDragPointerId) {
+        return;
+      }
+
+      const pointerId = photoCarouselDragPointerId;
+      const wasDragging = photoCarouselHasDragged;
+      releasePhotoCarouselCapture(pointerId);
+
+      photoCarouselDragPointerId = null;
+      photoCarouselHasDragged = false;
+      photoCarouselDragging = false;
+      photoCarouselPointerActive = false;
+
+      if (wasDragging) {
+        window.clearTimeout(photoCarouselClickResetTimer);
+        photoCarouselClickResetTimer = window.setTimeout(() => {
+          photoCarouselSuppressClick = false;
+          photoCarouselClickResetTimer = 0;
+        }, 50);
+
+        const elapsedSinceMove = performance.now() - lastDragMoveTime;
+        if (
+          !prefersReducedMotion &&
+          elapsedSinceMove < 80 &&
+          Math.abs(photoCarouselDragVelocity) > 0.08
+        ) {
+          photoCarouselMomentumVelocity = Math.max(-2.5, Math.min(2.5, photoCarouselDragVelocity));
+          photoCarouselInteractUntil = performance.now() + 350;
+          startPhotoCarouselAnimation();
+        } else {
+          photoCarouselInteractUntil = performance.now() + 500;
+          schedulePhotoCarouselSettle();
+        }
+      } else {
+        photoCarouselInteractUntil = performance.now() + 500;
+        schedulePhotoCarouselSettle();
+      }
+      photoCarouselDragVelocity = 0;
+      return;
+    }
+
+    if (photoCarouselDragPointerId !== null && (!event || !("pointerId" in event))) {
+      releasePhotoCarouselCapture(photoCarouselDragPointerId);
+      const wasDragging = photoCarouselHasDragged;
+      photoCarouselDragPointerId = null;
+      photoCarouselHasDragged = false;
+      photoCarouselDragging = false;
+      photoCarouselDragVelocity = 0;
+      if (wasDragging) {
+        window.clearTimeout(photoCarouselClickResetTimer);
+        photoCarouselClickResetTimer = window.setTimeout(() => {
+          photoCarouselSuppressClick = false;
+          photoCarouselClickResetTimer = 0;
+        }, 50);
+      }
+    }
+
     if (!photoCarouselPointerActive) return;
     photoCarouselPointerActive = false;
     photoCarouselInteractUntil = performance.now() + 500;
@@ -234,13 +419,22 @@
   function onPhotoCarouselWheel(event: WheelEvent) {
     if (Math.abs(event.deltaX) > 0 || event.shiftKey) {
       cancelPhotoCarouselManualScroll();
+      photoCarouselMomentumVelocity = 0;
       photoCarouselInteractUntil = performance.now() + 500;
       schedulePhotoCarouselSettle();
     }
   }
 
   function onPhotoCarouselScroll() {
-    if (!photoCarousel || !photoLoopWidth || photoCarouselManualTarget !== null) return;
+    if (
+      !photoCarousel ||
+      !photoLoopWidth ||
+      photoCarouselManualTarget !== null ||
+      photoCarouselDragging ||
+      photoCarouselMomentumVelocity !== 0
+    ) {
+      return;
+    }
     const current = photoCarousel.scrollLeft;
     const userInteracting =
       photoCarouselPointerActive || performance.now() < photoCarouselInteractUntil;
@@ -294,16 +488,44 @@
       }
     } else if (
       photoCarouselInitialized &&
+      photoCarouselMomentumVelocity !== 0 &&
+      !prefersReducedMotion &&
+      photoLoopWidth > 0
+    ) {
+      const elapsed = previousPhotoCarouselFrame
+        ? Math.min(time - previousPhotoCarouselFrame, 50)
+        : 16;
+      photoCarouselScrollPosition += photoCarouselMomentumVelocity * elapsed;
+      const maxScroll = Math.max(0, photoCarousel.scrollWidth - photoCarousel.clientWidth);
+      if (maxScroll >= photoLoopWidth * 2) {
+        photoCarouselScrollPosition = wrapPhotoCarouselScroll(
+          photoCarouselScrollPosition,
+          photoLoopWidth,
+          photoLoopWidth,
+        );
+      }
+      photoCarousel.scrollLeft = photoCarouselScrollPosition;
+      expectedAutoScrollLeft = photoCarousel.scrollLeft;
+      photoCarouselMomentumVelocity *= Math.pow(0.94, elapsed / 16);
+      photoCarouselInteractUntil = performance.now() + 350;
+      if (Math.abs(photoCarouselMomentumVelocity) <= 0.02) {
+        photoCarouselMomentumVelocity = 0;
+        schedulePhotoCarouselSettle();
+      }
+    } else if (
+      photoCarouselInitialized &&
       !photosPaused &&
       photos.length > 1 &&
       !prefersReducedMotion &&
       photoLoopWidth > 0
     ) {
       const userInteracting =
-        photoCarouselPointerActive || performance.now() < photoCarouselInteractUntil;
+        photoCarouselPointerActive ||
+        photoCarouselDragging ||
+        performance.now() < photoCarouselInteractUntil;
 
       if (userInteracting) {
-        // Leave native touch/trackpad dragging and momentum untouched
+        // Leave native touch/trackpad dragging and mouse drag untouched
         photoCarouselScrollPosition = photoCarousel.scrollLeft;
       } else {
         const elapsed = previousPhotoCarouselFrame
@@ -326,6 +548,7 @@
     previousPhotoCarouselFrame = time;
     if (
       photoCarouselManualTarget !== null ||
+      photoCarouselMomentumVelocity !== 0 ||
       (!photosPaused && photos.length > 1 && !prefersReducedMotion)
     ) {
       photoCarouselFrame = window.requestAnimationFrame(animatePhotoCarousel);
@@ -340,6 +563,7 @@
       photoCarouselFrame ||
       !photoCarousel ||
       (photoCarouselManualTarget === null &&
+        photoCarouselMomentumVelocity === 0 &&
         (photosPaused || photos.length < 2 || prefersReducedMotion))
     ) {
       return;
@@ -391,6 +615,10 @@
     if (!container || count < 2) {
       photoLoopWidth = 0;
       photoCarouselInitialized = false;
+      photoCarouselDragging = false;
+      photoCarouselDragPointerId = null;
+      photoCarouselHasDragged = false;
+      photoCarouselMomentumVelocity = 0;
       return;
     }
 
@@ -401,24 +629,38 @@
     if (firstGroup) observer.observe(firstGroup);
 
     const handleScrollEnd = () => {
-      if (photoCarouselManualTarget === null && !photoCarouselPointerActive) {
+      if (
+        photoCarouselManualTarget === null &&
+        !photoCarouselPointerActive &&
+        !photoCarouselDragging &&
+        photoCarouselMomentumVelocity === 0
+      ) {
         normalizePhotoCarouselScroll();
       }
     };
     const passiveOptions: AddEventListenerOptions = { passive: true };
 
     container.addEventListener("pointerdown", onPhotoCarouselPointerDown, passiveOptions);
-    container.addEventListener("touchstart", onPhotoCarouselPointerDown, passiveOptions);
+    container.addEventListener("touchstart", onPhotoCarouselTouchStart, passiveOptions);
     container.addEventListener("touchend", onPhotoCarouselPointerEnd, passiveOptions);
     container.addEventListener("touchcancel", onPhotoCarouselPointerEnd, passiveOptions);
+    container.addEventListener("dragstart", onPhotoCarouselDragStart);
+    container.addEventListener("click", onPhotoCarouselClickCapture, true);
     container.addEventListener("scrollend", handleScrollEnd);
 
     return () => {
       observer.disconnect();
+      releasePhotoCarouselCapture(photoCarouselDragPointerId);
+      photoCarouselDragging = false;
+      photoCarouselDragPointerId = null;
+      photoCarouselHasDragged = false;
+      photoCarouselMomentumVelocity = 0;
       container.removeEventListener("pointerdown", onPhotoCarouselPointerDown);
-      container.removeEventListener("touchstart", onPhotoCarouselPointerDown);
+      container.removeEventListener("touchstart", onPhotoCarouselTouchStart);
       container.removeEventListener("touchend", onPhotoCarouselPointerEnd);
       container.removeEventListener("touchcancel", onPhotoCarouselPointerEnd);
+      container.removeEventListener("dragstart", onPhotoCarouselDragStart);
+      container.removeEventListener("click", onPhotoCarouselClickCapture, true);
       container.removeEventListener("scrollend", handleScrollEnd);
     };
   });
@@ -428,6 +670,7 @@
     const updateMotionPreference = () => {
       prefersReducedMotion = motionPreference.matches;
       if (prefersReducedMotion) {
+        photoCarouselMomentumVelocity = 0;
         if (photoCarouselFrame) window.cancelAnimationFrame(photoCarouselFrame);
         photoCarouselFrame = 0;
         previousPhotoCarouselFrame = 0;
@@ -456,6 +699,7 @@
       motionPreference.removeEventListener("change", updateMotionPreference);
       if (photoCarouselFrame) window.cancelAnimationFrame(photoCarouselFrame);
       window.clearTimeout(photoCarouselSettleTimer);
+      window.clearTimeout(photoCarouselClickResetTimer);
       window.clearTimeout(swipeHintTimer);
     };
   });
@@ -469,6 +713,7 @@
     const card = firstGroup?.querySelector<HTMLElement>(".photo-marquee-card");
     if (!firstGroup || !card) return;
 
+    photoCarouselMomentumVelocity = 0;
     photoCarouselInteractUntil = 0;
     window.clearTimeout(photoCarouselSettleTimer);
 
@@ -867,7 +1112,11 @@
     <p class="muted">{text.photoPreviewUnavailable}</p>
   {:else if photos.length}
     <div
-      class="photo-marquee"
+      class={photos.length > 1
+        ? photoCarouselDragging
+          ? "photo-marquee is-draggable is-dragging"
+          : "photo-marquee is-draggable"
+        : "photo-marquee"}
       bind:this={photoCarousel}
       onscroll={onPhotoCarouselScroll}
       onwheel={onPhotoCarouselWheel}
@@ -882,12 +1131,14 @@
               <a
                 class="photo-marquee-card"
                 href={`/photos#${encodeURIComponent(photo.id)}`}
+                draggable={false}
                 tabindex={copyIndex !== primaryCopyIndex ? -1 : undefined}
                 aria-label={copyIndex === primaryCopyIndex ? `${text.viewPhoto}: ${photo.description || photo.id}` : undefined}
               >
                 <img
                   src={photo.url}
                   alt=""
+                  draggable={false}
                   loading="lazy"
                   decoding="async"
                   style={`aspect-ratio: ${typeof photo.aspectRatio === "number" && Number.isFinite(photo.aspectRatio) && photo.aspectRatio > 0 ? photo.aspectRatio : "auto"}`}
@@ -910,10 +1161,12 @@
 
 <svelte:window
   onmessage={onSceneMessage}
+  onpointermove={onPhotoCarouselPointerMove}
   onpointerup={onPhotoCarouselPointerEnd}
   onpointercancel={onPhotoCarouselPointerEnd}
   ontouchend={onPhotoCarouselPointerEnd}
   ontouchcancel={onPhotoCarouselPointerEnd}
+  onblur={() => onPhotoCarouselPointerEnd()}
 />
 
 <style>
@@ -972,17 +1225,20 @@
   .photo-carousel-control:hover { border-color: #555; color: var(--ink); }
   .photo-carousel-control svg { display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
   .photo-marquee { overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: none; scroll-behavior: auto; }
+  .photo-marquee.is-draggable { cursor: grab; user-select: none; -webkit-user-select: none; }
+  .photo-marquee.is-dragging { cursor: grabbing; }
+  .photo-marquee.is-dragging .photo-marquee-card { pointer-events: none; }
   .photo-marquee::-webkit-scrollbar { display: none; }
   .photo-marquee-track { display: flex; align-items: flex-start; width: max-content; padding: 14px 10px 24px; }
   .photo-marquee-group { display: flex; align-items: flex-start; flex: 0 0 auto; gap: 18px; }
   .photo-marquee-group.is-looping { padding-right: 18px; }
-  .photo-marquee-card { position: relative; display: grid; flex: 0 0 clamp(175px, 23vw, 230px); gap: 6px; padding: 9px 9px 11px; border: 1px solid #222; border-radius: 11px; background: #141414; transition: transform .24s cubic-bezier(.2, .8, .2, 1), border-color .2s ease; }
+  .photo-marquee-card { position: relative; display: grid; flex: 0 0 clamp(175px, 23vw, 230px); gap: 6px; padding: 9px 9px 11px; border: 1px solid #222; border-radius: 11px; background: #141414; -webkit-user-drag: none; transition: transform .24s cubic-bezier(.2, .8, .2, 1), border-color .2s ease; }
   .photo-marquee-card:nth-child(4n + 1) { transform: translateY(8px) rotate(-1deg); }
   .photo-marquee-card:nth-child(4n + 2) { transform: translateY(-3px) rotate(.8deg); }
   .photo-marquee-card:nth-child(4n + 3) { transform: translateY(5px) rotate(-.7deg); }
   .photo-marquee-card:nth-child(4n) { transform: translateY(-5px) rotate(1deg); }
   .photo-marquee-card:hover, .photo-marquee-card:focus-visible { z-index: 1; transform: translateY(-2px) rotate(0); border-color: #444; }
-  .photo-marquee-card img { display: block; width: 100%; height: auto; object-fit: contain; border-radius: 4px; background: #202020; }
+  .photo-marquee-card img { display: block; width: 100%; height: auto; object-fit: contain; border-radius: 4px; background: #202020; -webkit-user-drag: none; }
   .photo-marquee-card span { overflow: hidden; color: var(--ink); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
   .photo-marquee-card small { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
