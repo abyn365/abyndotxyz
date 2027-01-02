@@ -1,8 +1,11 @@
 <script lang="ts">
-  import { getContext, onMount } from "svelte";
+  import { getContext, onMount, tick } from "svelte";
   import PanelControls from "#lib/PanelControls.svelte";
   import { copy, localizedWeather, type SiteLocaleContext } from "#lib/i18n";
-  import { getPhotoCarouselScrollTarget } from "#lib/photo-gallery";
+  import {
+    advancePhotoCarouselScroll,
+    getPhotoCarouselScrollTarget,
+  } from "#lib/photo-gallery";
   import type { Activity, Presence, SiteState } from "#lib/site-state";
 
   type PanelSize = "normal" | "maximized";
@@ -36,6 +39,10 @@
   let photosError = $state(false);
   let photosPaused = $state(false);
   let photoCarousel = $state<HTMLDivElement>();
+  let photoCarouselManualTarget: number | null = null;
+  let prefersReducedMotion = $state(false);
+  let photoCarouselFrame = 0;
+  let previousPhotoCarouselFrame = 0;
   let showSceneSwipeHint = $state(false);
   let swipeHintTimer = 0;
   let sceneSkyColors = $state({ top: "#1b1e2b", middle: "#272b3b", bottom: "#363b4f" });
@@ -113,6 +120,59 @@
     })
   );
 
+  function animatePhotoCarousel(time: number) {
+    if (!photoCarousel) {
+      photoCarouselFrame = 0;
+      previousPhotoCarouselFrame = 0;
+      return;
+    }
+
+    if (photoCarouselManualTarget !== null) {
+      if (Math.abs(photoCarousel.scrollLeft - photoCarouselManualTarget) <= 1) {
+        photoCarouselManualTarget = null;
+      }
+    } else if (!photosPaused && photos.length > 1 && !prefersReducedMotion) {
+      const maxScroll = photoCarousel.scrollWidth - photoCarousel.clientWidth;
+      const elapsed = previousPhotoCarouselFrame
+        ? Math.min(time - previousPhotoCarouselFrame, 50)
+        : 0;
+      photoCarousel.scrollLeft = advancePhotoCarouselScroll(
+        photoCarousel.scrollLeft,
+        maxScroll,
+        elapsed,
+      );
+    }
+
+    previousPhotoCarouselFrame = time;
+    if (
+      photoCarouselManualTarget !== null ||
+      (!photosPaused && photos.length > 1 && !prefersReducedMotion)
+    ) {
+      photoCarouselFrame = window.requestAnimationFrame(animatePhotoCarousel);
+    } else {
+      photoCarouselFrame = 0;
+      previousPhotoCarouselFrame = 0;
+    }
+  }
+
+  function startPhotoCarouselAnimation() {
+    if (
+      photoCarouselFrame ||
+      !photoCarousel ||
+      (photoCarouselManualTarget === null &&
+        (photosPaused || photos.length < 2 || prefersReducedMotion))
+    ) {
+      return;
+    }
+    previousPhotoCarouselFrame = 0;
+    photoCarouselFrame = window.requestAnimationFrame(animatePhotoCarousel);
+  }
+
+  function togglePhotoCarouselPause() {
+    photosPaused = !photosPaused;
+    if (!photosPaused) startPhotoCarouselAnimation();
+  }
+
   async function loadHomePhotos() {
     try {
       const response = await fetch("/api/photos");
@@ -135,10 +195,25 @@
       photosError = true;
     } finally {
       photosLoading = false;
+      await tick();
+      startPhotoCarouselAnimation();
     }
   }
 
   onMount(() => {
+    const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const updateMotionPreference = () => {
+      prefersReducedMotion = motionPreference.matches;
+      if (prefersReducedMotion) {
+        if (photoCarouselFrame) window.cancelAnimationFrame(photoCarouselFrame);
+        photoCarouselFrame = 0;
+        previousPhotoCarouselFrame = 0;
+      } else {
+        startPhotoCarouselAnimation();
+      }
+    };
+    updateMotionPreference();
+    motionPreference.addEventListener("change", updateMotionPreference);
     const savedSize = sessionStorage.getItem("home-scene-size");
     if (savedSize === "maximized") sceneSize = "maximized";
     const updateTime = () => {
@@ -153,14 +228,10 @@
     updateTime();
     void loadHomePhotos();
     const clockTimer = window.setInterval(updateTime, 60_000);
-    const carouselTimer = window.setInterval(() => {
-      if (!photosPaused && photos.length > 1 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        movePhotoCarousel("next");
-      }
-    }, 5000);
     return () => {
       window.clearInterval(clockTimer);
-      window.clearInterval(carouselTimer);
+      motionPreference.removeEventListener("change", updateMotionPreference);
+      if (photoCarouselFrame) window.cancelAnimationFrame(photoCarouselFrame);
       window.clearTimeout(swipeHintTimer);
     };
   });
@@ -172,8 +243,15 @@
     const gap = Number.parseFloat(getComputedStyle(photoCarousel).columnGap) || 18;
     const step = card.getBoundingClientRect().width + gap;
     const maxScroll = photoCarousel.scrollWidth - photoCarousel.clientWidth;
+    photoCarouselManualTarget = getPhotoCarouselScrollTarget(
+      direction,
+      photoCarousel.scrollLeft,
+      maxScroll,
+      step,
+    );
+    startPhotoCarouselAnimation();
     photoCarousel.scrollTo({
-      left: getPhotoCarouselScrollTarget(direction, photoCarousel.scrollLeft, maxScroll, step),
+      left: photoCarouselManualTarget,
       behavior: "smooth",
     });
   }
@@ -517,7 +595,7 @@
         <button class="photo-carousel-control" aria-label={text.previousPhotos} onclick={() => movePhotoCarousel("previous")}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7" /></svg>
         </button>
-        <button class="photo-carousel-control" aria-label={photosPaused ? text.resumePhotos : text.pausePhotos} aria-pressed={photosPaused} onclick={() => (photosPaused = !photosPaused)}>
+        <button class="photo-carousel-control" aria-label={photosPaused ? text.resumePhotos : text.pausePhotos} aria-pressed={photosPaused} onclick={togglePhotoCarouselPause}>
           {#if photosPaused}
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7-4.5-7-4.5Z" /></svg>
           {:else}
@@ -616,11 +694,10 @@
   .photo-carousel-control { display: grid; width: 34px; height: 34px; box-sizing: border-box; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
   .photo-carousel-control:hover { border-color: #555; color: var(--ink); }
   .photo-carousel-control svg { display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
-  .photo-marquee { overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: none; scroll-behavior: smooth; scroll-snap-type: x mandatory; }
+  .photo-marquee { overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: none; scroll-behavior: auto; }
   .photo-marquee::-webkit-scrollbar { display: none; }
   .photo-marquee-track { display: flex; align-items: flex-start; width: max-content; gap: 18px; padding: 14px 10px 24px; }
   .photo-marquee-card { position: relative; display: grid; flex: 0 0 clamp(175px, 23vw, 230px); gap: 6px; padding: 9px 9px 11px; border: 1px solid #222; border-radius: 11px; background: #141414; transition: transform .24s cubic-bezier(.2, .8, .2, 1), border-color .2s ease; }
-  .photo-marquee-card { scroll-snap-align: start; }
   .photo-marquee-card:nth-child(4n + 1) { transform: translateY(8px) rotate(-1deg); }
   .photo-marquee-card:nth-child(4n + 2) { transform: translateY(-3px) rotate(.8deg); }
   .photo-marquee-card:nth-child(4n + 3) { transform: translateY(5px) rotate(-.7deg); }

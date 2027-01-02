@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+  advancePhotoCarouselScroll,
   buildPhotoGalleryItems,
   filterPhotoGalleryItems,
   getPhotoCarouselScrollTarget,
@@ -15,6 +16,12 @@ const photo = (id: string, album?: string): GalleryPhoto => ({
 });
 
 describe("photo gallery grouping", () => {
+  it("moves the carousel continuously and wraps at the end", () => {
+    expect(advancePhotoCarouselScroll(100, 300, 16)).toBeCloseTo(100.64);
+    expect(advancePhotoCarouselScroll(300, 300, 16)).toBe(0);
+    expect(advancePhotoCarouselScroll(0, 0, 16)).toBe(0);
+  });
+
   it("reaches the final card before wrapping the carousel", () => {
     expect(getPhotoCarouselScrollTarget("next", 180, 250, 180)).toBe(250);
     expect(getPhotoCarouselScrollTarget("next", 250, 250, 180)).toBe(0);

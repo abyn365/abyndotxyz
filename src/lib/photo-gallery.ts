@@ -40,6 +40,17 @@ export function getPhotoCarouselScrollTarget(
   return current <= 2 ? end : Math.max(current - step, 0);
 }
 
+export function advancePhotoCarouselScroll(
+  scrollLeft: number,
+  maxScroll: number,
+  elapsedMilliseconds: number,
+): number {
+  const end = Math.max(0, maxScroll);
+  const current = Math.max(0, Math.min(scrollLeft, end));
+  if (end === 0 || current >= end - 1) return 0;
+  return Math.min(end, current + Math.max(0, elapsedMilliseconds) * 0.04);
+}
+
 function photoMatchesQuery(photo: GalleryPhoto, query: string): boolean {
   const date = photo.takenAt ?? photo.createdAt;
   const searchable = [
