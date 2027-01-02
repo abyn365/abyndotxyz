@@ -71,6 +71,7 @@
   let previousPhotoCarouselFrame = 0;
   let showSceneSwipeHint = $state(false);
   let swipeHintTimer = 0;
+  let sceneControlsVisible = $state(false);
   let sceneSkyColors = $state({ top: "#1b1e2b", middle: "#272b3b", bottom: "#363b4f" });
   let sceneFrame: HTMLIFrameElement;
   let sceneMinute = $derived(
@@ -848,6 +849,7 @@
   }
 
   function onSceneFrameLoad() {
+    sceneControlsVisible = false;
     sendSceneState();
     if (sceneSize === "maximized") flashSceneSwipeHint();
   }
@@ -875,7 +877,17 @@
   function onSceneMessage(event: MessageEvent<unknown>) {
     if (event.origin !== window.location.origin || event.source !== sceneFrame?.contentWindow) return;
     if (!event.data || typeof event.data !== "object") return;
-    const data = event.data as { type?: string; points?: unknown; colors?: unknown; minutes?: unknown };
+    const data = event.data as {
+      type?: string;
+      visible?: unknown;
+      points?: unknown;
+      colors?: unknown;
+      minutes?: unknown;
+    };
+    if (data.type === "tugu-scene-controls" && typeof data.visible === "boolean") {
+      sceneControlsVisible = data.visible;
+      return;
+    }
     if (data.type === "tugu-scene-live-time") {
       selectedSceneMinute = null;
       return;
@@ -970,7 +982,7 @@
       bind:this={sceneFrame}
       onload={onSceneFrameLoad}
     ></iframe>
-    <div class="scene-size-control">
+    <div class="scene-size-control" class:controls-visible={sceneControlsVisible}>
       <PanelControls
         size={sceneSize}
         expandLabel={text.sceneExpand}
@@ -1205,6 +1217,10 @@
 
 <style>
   .scene-timeline { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 14px 0 2px; }
+  .scene-size-control { opacity: 0; pointer-events: none; transform: translateY(-2px); transition: opacity 0.22s ease, transform 0.2s ease; }
+  .scene-size-control.controls-visible,
+  .scene-size-control:hover,
+  .scene-size-control:has(:focus-visible) { opacity: 1; pointer-events: auto; transform: translateY(0); }
   .scene-swipe-hint { position: absolute; z-index: 4; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 14px; pointer-events: none; animation: scene-swipe-hint 2.6s ease-out both; }
   .scene-swipe-hint span { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid #ffffff44; border-radius: 50%; background: #08090bd9; color: var(--ink); box-shadow: 0 4px 16px #0008; font-size: 23px; line-height: 1; }
   @keyframes scene-swipe-hint { 0%, 15% { opacity: 0; } 28%, 68% { opacity: 1; } 100% { opacity: 0; } }
