@@ -133,6 +133,9 @@ export const copy = {
     notFoundTitle: "This page isn’t here.",
     somethingWentWrong: "Something went wrong.",
     backHome: "Back home",
+    tempLow: "L",
+    tempHigh: "H",
+    weatherUpdated: "Updated",
   },
   id: {
     navWriting: "Tulisan",
@@ -261,6 +264,9 @@ export const copy = {
     notFoundTitle: "Halaman ini tidak ditemukan.",
     somethingWentWrong: "Terjadi kesalahan.",
     backHome: "Kembali ke beranda",
+    tempLow: "Min",
+    tempHigh: "Maks",
+    weatherUpdated: "Diperbarui",
   },
 } as const;
 

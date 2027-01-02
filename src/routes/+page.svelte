@@ -188,28 +188,96 @@
     if (!weather) return "";
     const parts: string[] = [];
 
+    if (selectedSceneMinute !== null) {
+      if (typeof weather.feelsLike === "number" && Number.isFinite(weather.feelsLike)) {
+        parts.push(`${text.feelsLike} ${Math.round(weather.feelsLike)}°C`);
+      }
+      parts.push(`${localTime || "—"} ${text.sceneTimeZone}`);
+      return parts.join(" · ");
+    }
+
+    const temps = (weather.hourly ?? [])
+      .map((item) => item.temperature)
+      .filter((temp): temp is number => typeof temp === "number" && Number.isFinite(temp));
+    if (temps.length) {
+      if (typeof weather.temperature === "number" && Number.isFinite(weather.temperature)) {
+        temps.push(weather.temperature);
+      }
+      const low = Math.round(Math.min(...temps));
+      const high = Math.round(Math.max(...temps));
+      parts.push(
+        low === high
+          ? `${low}°C`
+          : `${text.tempLow} ${low}° / ${text.tempHigh} ${high}°`
+      );
+    }
+
     if (typeof weather.feelsLike === "number" && Number.isFinite(weather.feelsLike)) {
       parts.push(`${text.feelsLike} ${Math.round(weather.feelsLike)}°C`);
     }
 
-    if (selectedSceneMinute !== null) {
-      parts.push(`${localTime || "—"} ${text.sceneTimeZone}`);
-    } else {
-      const temps = (weather.hourly ?? [])
-        .map((item) => item.temperature)
-        .filter((temp): temp is number => typeof temp === "number" && Number.isFinite(temp));
-      if (temps.length) {
-        if (typeof weather.temperature === "number" && Number.isFinite(weather.temperature)) {
-          temps.push(weather.temperature);
-        }
-        const low = Math.round(Math.min(...temps));
-        const high = Math.round(Math.max(...temps));
-        parts.push(low === high ? `${low}°C` : `${low}°–${high}°C`);
-      }
-    }
-
     return parts.join(" · ");
   });
+
+  function getDateKey(date: Date, timeZone: string): string {
+    const parts = new Intl.DateTimeFormat("en", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(date);
+    const get = (type: string) => parts.find((part) => part.type === type)?.value || "";
+    return `${get("year")}-${get("month")}-${get("day")}`;
+  }
+
+  let weatherTimestamp = $derived.by(() => {
+    const raw = live.weather?.time;
+    if (!raw) return "";
+    // Re-evaluate across midnight as localTime ticks each minute
+    void localTime;
+    const timeZone = live.weather?.timezone || "Asia/Jakarta";
+    const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+    const hasOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+
+    let dateKey = "";
+    let timeText = "";
+
+    if (match && !hasOffset) {
+      dateKey = `${match[1]}-${match[2]}-${match[3]}`;
+      timeText = `${match[4]}:${match[5]}`;
+    } else {
+      const parsed = new Date(raw);
+      if (Number.isNaN(parsed.getTime())) return "";
+      const parts = new Intl.DateTimeFormat("en", {
+        timeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      }).formatToParts(parsed);
+      const get = (type: string) => parts.find((part) => part.type === type)?.value || "";
+      dateKey = `${get("year")}-${get("month")}-${get("day")}`;
+      timeText = `${get("hour")}:${get("minute")}`;
+    }
+
+    const todayKey = getDateKey(new Date(), timeZone);
+    let label = `${timeText} ${text.sceneTimeZone}`;
+    if (dateKey && dateKey !== todayKey) {
+      const [year, month, day] = dateKey.split("-").map(Number);
+      const dayLabel = new Intl.DateTimeFormat(
+        locale.state.language === "id" ? "id-ID" : "en-US",
+        { timeZone: "UTC", month: "short", day: "numeric" }
+      ).format(new Date(Date.UTC(year, month - 1, day)));
+      label = `${dayLabel}, ${label}`;
+    }
+
+    return `${text.weatherUpdated} ${label}`;
+  });
+  let weatherMetaTooltip = $derived(
+    [weatherMeta, weatherTimestamp].filter(Boolean).join(" · ")
+  );
 
   function parseHexColor(hex: string): [number, number, number] {
     const value = Number.parseInt(hex.slice(1), 16);
@@ -1343,7 +1411,9 @@
           {#if typeof live.weather.temperature === "number"} · {Math.round(live.weather.temperature)}°C{/if}
         </p>
         {#if weatherMeta}
-          <p class="muted weather-meta" title={weatherMeta}>{weatherMeta}</p>
+          <p class="muted weather-meta" data-tooltip={weatherMetaTooltip || undefined}>
+            {weatherMeta}
+          </p>
         {/if}
       {:else}
         <p class="muted">{text.checkingConditions}</p>
@@ -1656,6 +1726,7 @@
   .activity-copy { display: inline-block; }
   .activity-description { max-width: 100%; }
   .activity-link:hover { color: var(--accent); }
+  .weather-meta { width: fit-content; max-width: 100%; }
   .home-photos { margin-top: 54px; }
   .photo-heading-link { color: inherit; }
   .photo-heading-link:hover { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }

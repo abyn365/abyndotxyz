@@ -19,6 +19,7 @@ export interface Presence {
 }
 
 export interface Weather {
+  time?: string;
   temperature?: number;
   feelsLike?: number;
   weatherCode?: number;
