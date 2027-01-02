@@ -1468,7 +1468,7 @@
   }
   .scene-time-details[open] .scene-time-popover { animation: scene-popover-in 0.16s cubic-bezier(0.2, 0.8, 0.2, 1); }
   @keyframes scene-popover-in {
-    from { opacity: 0; transform: translateY(6px) scale(0.97); }
+    from { opacity: 0; transform: translateY(var(--popover-offset-y, 6px)) scale(0.97); }
     to { opacity: 1; transform: translateY(0) scale(1); }
   }
   .scene-dial {
@@ -1669,6 +1669,19 @@
     .scene-time-details[open] .scene-time-popover { animation: none; }
   }
   @media (max-width: 620px), (hover: none) and (pointer: coarse) {
+    .scene-timeline {
+      position: relative;
+    }
+    .scene-time-details {
+      position: static;
+    }
+    .scene-time-popover {
+      --popover-offset-y: -6px;
+      top: calc(100% + 10px);
+      bottom: auto;
+      right: 0;
+      transform-origin: top right;
+    }
     .scene-size-control {
       opacity: 1;
       pointer-events: auto;
