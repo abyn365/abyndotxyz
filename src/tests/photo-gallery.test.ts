@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   buildPhotoGalleryItems,
   filterPhotoGalleryItems,
+  getPhotoCarouselScrollTarget,
   type GalleryPhoto,
 } from "../lib/photo-gallery";
 
@@ -14,6 +15,12 @@ const photo = (id: string, album?: string): GalleryPhoto => ({
 });
 
 describe("photo gallery grouping", () => {
+  it("reaches the final card before wrapping the carousel", () => {
+    expect(getPhotoCarouselScrollTarget("next", 180, 250, 180)).toBe(250);
+    expect(getPhotoCarouselScrollTarget("next", 250, 250, 180)).toBe(0);
+    expect(getPhotoCarouselScrollTarget("previous", 0, 250, 180)).toBe(250);
+  });
+
   it("shows each album once with a cover and up to four previews", () => {
     const photos = [
       photo("cover", "Wrapped 2026"),

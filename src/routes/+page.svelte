@@ -2,6 +2,7 @@
   import { getContext, onMount } from "svelte";
   import PanelControls from "#lib/PanelControls.svelte";
   import { copy, localizedWeather, type SiteLocaleContext } from "#lib/i18n";
+  import { getPhotoCarouselScrollTarget } from "#lib/photo-gallery";
   import type { Activity, Presence, SiteState } from "#lib/site-state";
 
   type PanelSize = "normal" | "maximized";
@@ -17,6 +18,7 @@
     url: string;
     title?: string;
     description: string;
+    aspectRatio?: number;
     location?: string;
     album?: string;
     takenAt?: number;
@@ -122,6 +124,7 @@
         "id" in photo && typeof photo.id === "string" &&
         "url" in photo && typeof photo.url === "string" &&
         "description" in photo && typeof photo.description === "string" &&
+        (!("aspectRatio" in photo) || typeof photo.aspectRatio === "number") &&
         (!("title" in photo) || typeof photo.title === "string") &&
         (!("location" in photo) || typeof photo.location === "string") &&
         (!("takenAt" in photo) || typeof photo.takenAt === "number") &&
@@ -169,17 +172,10 @@
     const gap = Number.parseFloat(getComputedStyle(photoCarousel).columnGap) || 18;
     const step = card.getBoundingClientRect().width + gap;
     const maxScroll = photoCarousel.scrollWidth - photoCarousel.clientWidth;
-    if (direction === "next") {
-      if (photoCarousel.scrollLeft + step > maxScroll - 2) {
-        photoCarousel.scrollTo({ left: 0, behavior: "smooth" });
-      } else {
-        photoCarousel.scrollBy({ left: step, behavior: "smooth" });
-      }
-    } else if (photoCarousel.scrollLeft - step < 0) {
-      photoCarousel.scrollTo({ left: maxScroll, behavior: "smooth" });
-    } else {
-      photoCarousel.scrollBy({ left: -step, behavior: "smooth" });
-    }
+    photoCarousel.scrollTo({
+      left: getPhotoCarouselScrollTarget(direction, photoCarousel.scrollLeft, maxScroll, step),
+      behavior: "smooth",
+    });
   }
 
   function flashSceneSwipeHint() {
@@ -543,7 +539,12 @@
       <div class="photo-marquee-track">
         {#each photos as photo (photo.id)}
           <a class="photo-marquee-card" href={`/photos#${encodeURIComponent(photo.id)}`} aria-label={`${text.viewPhoto}: ${photo.description || photo.id}`}>
-            <img src={photo.url} alt="" loading="lazy" />
+            <img
+              src={photo.url}
+              alt=""
+              loading="lazy"
+              style={`aspect-ratio: ${typeof photo.aspectRatio === "number" && Number.isFinite(photo.aspectRatio) && photo.aspectRatio > 0 ? photo.aspectRatio : "auto"}`}
+            />
             <span>{photo.title || photo.description || text.viewPhoto}</span>
             {#if photo.location || photo.album}<small>{photo.location || photo.album}</small>{/if}
           </a>
@@ -617,10 +618,15 @@
   .photo-carousel-control svg { display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
   .photo-marquee { overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: none; scroll-behavior: smooth; scroll-snap-type: x mandatory; }
   .photo-marquee::-webkit-scrollbar { display: none; }
-  .photo-marquee-track { display: flex; width: max-content; gap: 18px; padding: 4px 6px 12px; }
-  .photo-marquee-card { display: grid; flex: 0 0 clamp(175px, 23vw, 230px); gap: 6px; padding: 9px 9px 11px; border: 1px solid #222; border-radius: 9px; background: #141414; }
+  .photo-marquee-track { display: flex; align-items: flex-start; width: max-content; gap: 18px; padding: 14px 10px 24px; }
+  .photo-marquee-card { position: relative; display: grid; flex: 0 0 clamp(175px, 23vw, 230px); gap: 6px; padding: 9px 9px 11px; border: 1px solid #222; border-radius: 11px; background: #141414; transition: transform .24s cubic-bezier(.2, .8, .2, 1), border-color .2s ease; }
   .photo-marquee-card { scroll-snap-align: start; }
-  .photo-marquee-card img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; background: #202020; }
+  .photo-marquee-card:nth-child(4n + 1) { transform: translateY(8px) rotate(-1deg); }
+  .photo-marquee-card:nth-child(4n + 2) { transform: translateY(-3px) rotate(.8deg); }
+  .photo-marquee-card:nth-child(4n + 3) { transform: translateY(5px) rotate(-.7deg); }
+  .photo-marquee-card:nth-child(4n) { transform: translateY(-5px) rotate(1deg); }
+  .photo-marquee-card:hover, .photo-marquee-card:focus-visible { z-index: 1; transform: translateY(-2px) rotate(0); border-color: #444; }
+  .photo-marquee-card img { display: block; width: 100%; height: auto; object-fit: contain; border-radius: 4px; background: #202020; }
   .photo-marquee-card span { overflow: hidden; color: var(--ink); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
   .photo-marquee-card small { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

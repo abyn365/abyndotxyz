@@ -26,6 +26,20 @@ export type PhotoGalleryItem =
       photoCount: number;
     };
 
+export function getPhotoCarouselScrollTarget(
+  direction: "previous" | "next",
+  scrollLeft: number,
+  maxScroll: number,
+  step: number,
+): number {
+  const end = Math.max(0, maxScroll);
+  const current = Math.max(0, Math.min(scrollLeft, end));
+  if (direction === "next") {
+    return current >= end - 2 ? 0 : Math.min(current + step, end);
+  }
+  return current <= 2 ? end : Math.max(current - step, 0);
+}
+
 function photoMatchesQuery(photo: GalleryPhoto, query: string): boolean {
   const date = photo.takenAt ?? photo.createdAt;
   const searchable = [
