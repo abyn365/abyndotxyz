@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { clampPhotoZoom, MAX_PHOTO_ZOOM, MIN_PHOTO_ZOOM } from "../lib/photo-viewer";
+import {
+  clampPhotoZoom,
+  getPhotoSwipeDirection,
+  MAX_PHOTO_ZOOM,
+  MIN_PHOTO_ZOOM,
+} from "../lib/photo-viewer";
 
 describe("photo viewer zoom", () => {
   test("keeps zoom within its supported range", () => {
@@ -8,5 +13,13 @@ describe("photo viewer zoom", () => {
     expect(clampPhotoZoom(2.5)).toBe(2.5);
     expect(clampPhotoZoom(MAX_PHOTO_ZOOM + 1)).toBe(MAX_PHOTO_ZOOM);
     expect(clampPhotoZoom(Number.NaN)).toBe(1);
+  });
+
+  test("recognizes horizontal swipes only while the photo is fit", () => {
+    expect(getPhotoSwipeDirection(-80, 8, false)).toBe("left");
+    expect(getPhotoSwipeDirection(80, 8, false)).toBe("right");
+    expect(getPhotoSwipeDirection(-80, 8, true)).toBeNull();
+    expect(getPhotoSwipeDirection(-20, 2, false)).toBeNull();
+    expect(getPhotoSwipeDirection(-80, 70, false)).toBeNull();
   });
 });

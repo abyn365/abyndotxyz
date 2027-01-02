@@ -3,7 +3,12 @@
   import { ImageViewer } from "svelte-image-viewer";
   import { copy, type SiteLocaleContext } from "#lib/i18n";
   import PanelControls from "./PanelControls.svelte";
-  import { clampPhotoZoom, MAX_PHOTO_ZOOM, MIN_PHOTO_ZOOM } from "./photo-viewer";
+  import {
+    clampPhotoZoom,
+    getPhotoSwipeDirection,
+    MAX_PHOTO_ZOOM,
+    MIN_PHOTO_ZOOM,
+  } from "./photo-viewer";
   import {
     buildPhotoGalleryItems,
     filterPhotoGalleryItems,
@@ -13,6 +18,7 @@
 
   type PanelSize = "normal" | "minimized" | "maximized";
   type PhotoViewerInstance = {
+    getContainer: () => HTMLDivElement | undefined;
     getImage: () => HTMLImageElement | undefined;
     scaleImageToFit: () => void;
   };
@@ -31,12 +37,20 @@
   let zoomScale = $state(1);
   let zoomOffsetX = $state(0);
   let zoomOffsetY = $state(0);
+  let fitScale = $state(1);
   let photoViewer = $state<PhotoViewerInstance>();
   let viewerElement = $state<HTMLDivElement>();
   let viewerStage = $state<HTMLDivElement>();
   let lastFocusedElement: HTMLElement | null = null;
   let openedFromGallery = false;
-  let stagePointerStart: { id: number; x: number; y: number } | null = null;
+  let stagePointerStart: {
+    id: number;
+    x: number;
+    y: number;
+    scale: number;
+    fitScale: number;
+    pointerType: string;
+  } | null = null;
   let stagePointerMoved = false;
   let suppressStageClick = false;
   let album = $derived(albums.find((item) => item.slug === albumSlug));
@@ -122,6 +136,7 @@
     zoomScale = 1;
     zoomOffsetX = 0;
     zoomOffsetY = 0;
+    fitScale = 1;
   }
 
   function fitSelectedPhoto() {
@@ -132,7 +147,11 @@
       const image = viewer?.getImage();
       if (!viewer || !image) return;
       const fit = () => {
-        if (selected?.id === photoId && photoViewer === viewer) viewer.scaleImageToFit();
+        if (selected?.id !== photoId || photoViewer !== viewer) return;
+        viewer.scaleImageToFit();
+        void tick().then(() => {
+          if (selected?.id === photoId && photoViewer === viewer) fitScale = zoomScale;
+        });
       };
       if (image.complete) {
         if (image.naturalWidth > 0) fit();
@@ -144,7 +163,14 @@
 
   function onStagePointerDown(event: PointerEvent) {
     if (!event.isPrimary || event.button !== 0) return;
-    stagePointerStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    stagePointerStart = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      scale: zoomScale,
+      fitScale,
+      pointerType: event.pointerType,
+    };
     stagePointerMoved = false;
   }
 
@@ -157,19 +183,26 @@
 
   function onStagePointerUp(event: PointerEvent) {
     if (!stagePointerStart || stagePointerStart.id !== event.pointerId) return;
+    const { x, y, pointerType, scale, fitScale: startFitScale } = stagePointerStart;
+    const deltaX = event.clientX - x;
+    const deltaY = event.clientY - y;
+    const swipeDirection = event.type === "pointerup" && pointerType === "touch"
+      ? getPhotoSwipeDirection(deltaX, deltaY, scale > startFitScale * 1.05)
+      : null;
     suppressStageClick = stagePointerMoved;
     stagePointerStart = null;
     stagePointerMoved = false;
     if (suppressStageClick) window.setTimeout(() => { suppressStageClick = false; }, 0);
+    if (swipeDirection) navigatePhoto(swipeDirection);
   }
 
   function onViewerClick(event: MouseEvent) {
+    if (suppressStageClick) {
+      suppressStageClick = false;
+      return;
+    }
     if (event.target instanceof Element && event.target.closest(".viewer-actions")) return;
     if (event.target instanceof Element && event.target.closest(".viewer-stage")) {
-      if (suppressStageClick) {
-        suppressStageClick = false;
-        return;
-      }
       const image = viewerStage?.querySelector("img");
       const bounds = image?.getBoundingClientRect();
       if (bounds && event.clientX >= bounds.left && event.clientX <= bounds.right &&
@@ -453,6 +486,7 @@
   .viewer-expanded { padding: 22px clamp(22px, 8vw, 120px); }
   .viewer-minimized { inset: auto 12px 12px auto; display: block; width: min(420px, calc(100vw - 24px)); padding: 0 12px; border: 1px solid var(--line); background: #090909; }
   .viewer-minimized .viewer-stage, .viewer-minimized .viewer-content { display: none; }
+  :global(.viewer-stage > div) { overflow: visible !important; }
   .viewer-toolbar { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; }
   .viewer-context { display: grid; gap: 4px; min-width: 0; }
   .viewer-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -467,7 +501,7 @@
   .viewer-actions :global(.panel-controls button) { width: 44px; height: 44px; border-color: transparent; color: var(--muted); }
   .viewer-actions :global(.panel-controls button:hover) { border-color: #ffffff24; background: #ffffff12; color: var(--ink); }
   .viewer-actions :global(.panel-controls svg) { width: 18px; height: 18px; }
-  .viewer-content { position: relative; z-index: 2; display: flex; min-height: 0; flex-direction: column; justify-content: flex-end; }
+  .viewer-content { position: relative; z-index: 2; display: flex; min-height: 0; flex-direction: column; justify-content: flex-end; pointer-events: none; }
   .viewer-stage { position: fixed; z-index: 1; inset: 0; cursor: grab; touch-action: none; }
   .viewer-stage:active { cursor: grabbing; }
   .viewer-details { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 8px 20px; width: min(100%, 760px); margin: 0 auto; padding: 12px 0 12px; border-top: 1px solid #ffffff16; }
