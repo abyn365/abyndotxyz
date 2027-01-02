@@ -958,7 +958,6 @@
     {/if}
   </div>
   <div class="scene-timeline" aria-label={text.sceneTimeline}>
-    <span class="scene-location">Yogyakarta</span>
     <div class="timeline-control">
       <div class="density-chart" aria-hidden="true">
         {#each densityTicks as point (point.minute)}
@@ -998,9 +997,14 @@
       />
     </div>
     <details class="scene-time-details">
-      <summary class="scene-time-toggle" aria-label={`Scene time ${sceneTimeLabel} ${text.sceneTimeZone}; show details`}>
-        <span class="scene-time-marker" aria-hidden="true"></span>
-        <span>{sceneTimeLabel} <small>{text.sceneTimeZone} <span class="timezone-offset">{text.gmtOffset}</span></small></span>
+      <summary
+        class="scene-time-toggle"
+        aria-label={`Scene time ${sceneTimeLabel} ${text.sceneTimeZone} ${text.gmtOffset} (${selectedSceneMinute === null ? text.sceneLocalTime : text.sceneTimePreview}); show details`}
+      >
+        {#if selectedSceneMinute === null}
+          <span class="scene-time-marker" title={text.sceneLocalTime} aria-hidden="true"></span>
+        {/if}
+        <span>{sceneTimeLabel} <small>{text.sceneTimeZone}</small></span>
         <span class="scene-time-chevron" aria-hidden="true"></span>
       </summary>
       <div
@@ -1011,6 +1015,7 @@
           <div class="scene-dial-inner">
             <strong>{sceneTimeLabel}</strong>
             <span>{selectedSceneMinute === null ? text.sceneLocalTime : text.sceneTimePreview}</span>
+            <small>{text.sceneTimeZone} {text.gmtOffset}</small>
           </div>
         </div>
         <div class="scene-density-summary">
@@ -1022,12 +1027,6 @@
           {/if}
           <small>{text.densityLegend}</small>
         </div>
-        {#if live.weather}
-          <p class="scene-weather-summary">
-            {text.currentWeather}: {localizedWeather(locale.state.language, live.weather.weatherCode, live.weather.weatherDescription)}
-            {#if typeof live.weather.temperature === "number"} · {Math.round(live.weather.temperature)}°C{/if}
-          </p>
-        {/if}
         {#if selectedSceneMinute !== null}
           <button class="scene-time-reset" onclick={() => (selectedSceneMinute = null)}>{text.useLocalTime}</button>
         {/if}
@@ -1069,7 +1068,7 @@
       {/if}
     </div>
     <div>
-      <p class="eyebrow">Yogyakarta</p>
+      <p class="eyebrow">{text.weatherLabel}</p>
       {#if live.weatherError}
         <p class="muted">{text.weatherUnavailable}</p>
       {:else if live.weather}
@@ -1080,7 +1079,9 @@
       {:else}
         <p class="muted">{text.checkingConditions}</p>
       {/if}
-      <p class="muted">{localTime || "—"} {text.sceneTimeZone} <small class="timezone-offset">{text.gmtOffset}</small></p>
+      {#if selectedSceneMinute !== null}
+        <p class="muted">{localTime || "—"} {text.sceneTimeZone}</p>
+      {/if}
     </div>
   </div>
 </section>
@@ -1170,11 +1171,10 @@
 />
 
 <style>
-  .scene-timeline { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 14px 0 2px; }
+  .scene-timeline { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 14px 0 2px; }
   .scene-swipe-hint { position: absolute; z-index: 4; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 14px; pointer-events: none; animation: scene-swipe-hint 2.6s ease-out both; }
   .scene-swipe-hint span { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid #ffffff44; border-radius: 50%; background: #08090bd9; color: var(--ink); box-shadow: 0 4px 16px #0008; font-size: 23px; line-height: 1; }
   @keyframes scene-swipe-hint { 0%, 15% { opacity: 0; } 28%, 68% { opacity: 1; } 100% { opacity: 0; } }
-  .scene-location { color: var(--muted); font-size: 12px; white-space: nowrap; }
   .timeline-control { position: relative; min-width: 72px; height: 40px; }
   .timeline-control::before { position: absolute; top: 50%; right: 0; left: 0; height: 1px; background: var(--line); content: ""; }
   .density-chart { position: absolute; z-index: 3; inset: 6px 0; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
@@ -1196,20 +1196,19 @@
   .scene-time-toggle { display: flex; align-items: center; gap: 7px; color: var(--muted); cursor: pointer; font-size: 12px; font-variant-numeric: tabular-nums; list-style: none; white-space: nowrap; }
   .scene-time-toggle::-webkit-details-marker { display: none; }
   .scene-time-toggle small { font-size: 10px; }
-  .timezone-offset { color: var(--muted); font-size: .82em; }
-  .scene-time-marker { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+  .scene-time-marker { width: 7px; height: 7px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 8px rgb(239 68 68 / 55%); }
   .scene-time-chevron { display: inline-block; flex: 0 0 7px; width: 7px; height: 7px; margin-left: 3px; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: translateY(-1px) rotate(45deg); transition: transform .18s ease; }
   .scene-time-details[open] .scene-time-chevron { transform: translateY(1px) rotate(225deg); }
   .scene-time-popover { position: absolute; z-index: 20; right: 0; bottom: calc(100% + 12px); display: grid; justify-items: center; gap: 16px; width: min(270px, calc(100vw - 40px)); padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(145deg, rgb(17 18 22 / 65%), rgb(17 18 22 / 82%)), linear-gradient(145deg, var(--scene-sky-top), var(--scene-sky-middle) 55%, var(--scene-sky-bottom)); box-shadow: 0 18px 48px #0009; }
   .scene-dial { display: grid; width: 132px; aspect-ratio: 1; place-items: center; border-radius: 50%; background: conic-gradient(from -90deg, var(--accent) var(--dial-angle), #333632 0); }
-  .scene-dial-inner { display: grid; width: calc(100% - 12px); height: calc(100% - 12px); place-content: center; gap: 4px; border-radius: 50%; background: linear-gradient(145deg, rgb(23 24 23 / 82%), rgb(23 24 23 / 92%)), linear-gradient(145deg, var(--scene-sky-top), var(--scene-sky-middle), var(--scene-sky-bottom)); text-align: center; }
+  .scene-dial-inner { display: grid; width: calc(100% - 12px); height: calc(100% - 12px); place-content: center; gap: 2px; border-radius: 50%; background: linear-gradient(145deg, rgb(23 24 23 / 82%), rgb(23 24 23 / 92%)), linear-gradient(145deg, var(--scene-sky-top), var(--scene-sky-middle), var(--scene-sky-bottom)); text-align: center; }
   .scene-dial-inner strong { font-size: 25px; font-variant-numeric: tabular-nums; font-weight: 500; letter-spacing: -.04em; }
   .scene-dial-inner span { color: var(--muted); font-size: 11px; }
+  .scene-dial-inner small { color: var(--muted); font-size: 9.5px; font-variant-numeric: tabular-nums; }
   .scene-density-summary { display: grid; gap: 4px; width: 100%; text-align: center; }
   .scene-density-summary span { color: var(--muted); font-size: 11px; }
   .scene-density-summary strong { font-size: 12px; font-weight: 500; }
   .scene-density-summary small { color: var(--muted); font-size: 10px; }
-  .scene-weather-summary { margin: 0; color: var(--muted); font-size: 11px; text-align: center; }
   .scene-time-reset { padding: 5px 0; border: 0; background: none; color: var(--accent); cursor: pointer; font-size: 11px; }
   .now-grid > div { min-width: 0; }
   .activity-link { display: flex; align-items: baseline; gap: 5px; width: fit-content; max-width: 100%; color: inherit; text-decoration-color: var(--line); text-underline-offset: 3px; }
@@ -1243,11 +1242,8 @@
   .photo-marquee-card small { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   @media (max-width: 520px) {
-    .scene-timeline { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
-    .scene-location { grid-column: 1; grid-row: 1; min-width: 0; overflow-wrap: anywhere; white-space: normal; font-size: 11px; }
-    .scene-time-details { grid-column: 2; grid-row: 1; }
-    .timeline-control { grid-column: 1 / -1; grid-row: 2; }
-    .scene-time-toggle { flex-wrap: wrap; justify-content: flex-end; gap: 5px; font-size: 11px; white-space: normal; }
+    .scene-timeline { gap: 10px; }
+    .scene-time-toggle { gap: 5px; font-size: 11px; }
     .scene-time-toggle small { font-size: 9px; }
     .photo-marquee-card { flex-basis: min(78vw, 250px); }
   }
