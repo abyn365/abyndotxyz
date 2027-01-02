@@ -53,6 +53,7 @@
   let lastManualScrollLeft = 0;
   let manualScrollMovedAt = 0;
   let photoCarouselPointerActive = false;
+  let photoCarouselHovered = false;
   let photoCarouselDragging = $state(false);
   let photoCarouselDragPointerId: number | null = null;
   let photoCarouselDragStartX = 0;
@@ -468,6 +469,16 @@
     event.stopPropagation();
   }
 
+  function onPhotoCarouselPointerEnter(event: PointerEvent) {
+    if (event.pointerType === "touch") return;
+    photoCarouselHovered = true;
+  }
+
+  function onPhotoCarouselPointerLeave() {
+    photoCarouselHovered = false;
+    startPhotoCarouselAnimation();
+  }
+
   function onPhotoCarouselTouchStart() {
     cancelPhotoCarouselManualScroll();
     photoCarouselMomentumVelocity = 0;
@@ -723,6 +734,7 @@
     } else if (
       photoCarouselInitialized &&
       !photosPaused &&
+      !photoCarouselHovered &&
       photos.length > 1 &&
       !prefersReducedMotion &&
       photoLoopWidth > 0
@@ -757,7 +769,7 @@
     if (
       photoCarouselManualTarget !== null ||
       photoCarouselMomentumVelocity !== 0 ||
-      (!photosPaused && photos.length > 1 && !prefersReducedMotion)
+      (!photosPaused && !photoCarouselHovered && photos.length > 1 && !prefersReducedMotion)
     ) {
       photoCarouselFrame = window.requestAnimationFrame(animatePhotoCarousel);
     } else {
@@ -772,7 +784,7 @@
       !photoCarousel ||
       (photoCarouselManualTarget === null &&
         photoCarouselMomentumVelocity === 0 &&
-        (photosPaused || photos.length < 2 || prefersReducedMotion))
+        (photosPaused || photoCarouselHovered || photos.length < 2 || prefersReducedMotion))
     ) {
       return;
     }
@@ -823,6 +835,7 @@
     if (!container || count < 2) {
       photoLoopWidth = 0;
       photoCarouselInitialized = false;
+      photoCarouselHovered = false;
       photoCarouselDragging = false;
       photoCarouselDragPointerId = null;
       photoCarouselHasDragged = false;
@@ -849,6 +862,8 @@
     const passiveOptions: AddEventListenerOptions = { passive: true };
 
     container.addEventListener("pointerdown", onPhotoCarouselPointerDown, passiveOptions);
+    container.addEventListener("pointerenter", onPhotoCarouselPointerEnter, passiveOptions);
+    container.addEventListener("pointerleave", onPhotoCarouselPointerLeave, passiveOptions);
     container.addEventListener("touchstart", onPhotoCarouselTouchStart, passiveOptions);
     container.addEventListener("touchend", onPhotoCarouselPointerEnd, passiveOptions);
     container.addEventListener("touchcancel", onPhotoCarouselPointerEnd, passiveOptions);
@@ -859,11 +874,14 @@
     return () => {
       observer.disconnect();
       releasePhotoCarouselCapture(photoCarouselDragPointerId);
+      photoCarouselHovered = false;
       photoCarouselDragging = false;
       photoCarouselDragPointerId = null;
       photoCarouselHasDragged = false;
       photoCarouselMomentumVelocity = 0;
       container.removeEventListener("pointerdown", onPhotoCarouselPointerDown);
+      container.removeEventListener("pointerenter", onPhotoCarouselPointerEnter);
+      container.removeEventListener("pointerleave", onPhotoCarouselPointerLeave);
       container.removeEventListener("touchstart", onPhotoCarouselTouchStart);
       container.removeEventListener("touchend", onPhotoCarouselPointerEnd);
       container.removeEventListener("touchcancel", onPhotoCarouselPointerEnd);
@@ -1119,7 +1137,7 @@
 </script>
 
 <svelte:head>
-  <title>Abyan | Hi</title>
+  <title>Hi, I'm Abyan</title>
   <meta
     name="description"
     content="Abyan is a student developer in Indonesia. A home for work, writing, photographs, and small experiments."
